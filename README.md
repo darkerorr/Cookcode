@@ -2,7 +2,7 @@
 
 Application de bureau pour connecter, découvrir, comparer et utiliser les modèles d’IA de nombreux fournisseurs — avec vos propres clés, sans serveur intermédiaire.
 
-> **État : V1 en développement.** Fondations, fournisseurs, catalogue, conversations, comparaison et moteur de thèmes sont implémentés et testés. Le site vitrine, les mises à jour signées et les pièces jointes restent à faire — voir [docs/ROADMAP.md](docs/ROADMAP.md).
+> **État : V1 en développement.** Fondations, fournisseurs, catalogue, conversations, comparaison, moteur de thèmes et site vitrine sont implémentés. Les mises à jour signées et les pièces jointes restent à faire — voir [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Ce que fait CookCode aujourd’hui
 
@@ -25,6 +25,7 @@ Prérequis : Node ≥ 22.13, pnpm ≥ 10, Rust stable, et les [dépendances syst
 pnpm install
 pnpm check            # typecheck + tests TypeScript
 pnpm dev:desktop      # lance l’application (Vite + Tauri)
+pnpm dev:website      # lance le site vitrine
 cd apps/desktop/src-tauri && cargo test   # tests natifs
 ```
 
@@ -32,6 +33,7 @@ cd apps/desktop/src-tauri && cargo test   # tests natifs
 
 ```
 apps/desktop          Application Tauri 2 (React + Rust)
+apps/website          Site vitrine (React + Tailwind + Motion, Vercel)
 packages/shared       Types du domaine, erreurs, validation d’URL, masquage des secrets
 packages/providers    Interface d’adaptateur, protocoles, préréglages fournisseurs
 packages/model-registry  Catalogue, identités visuelles, synchronisation

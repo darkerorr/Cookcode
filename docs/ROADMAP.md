@@ -16,8 +16,9 @@ Navigation, conversations (streaming, arrêt, régénération, édition, paramè
 11 thèmes + personnalisés, réglages fins, DepthText / OrbitImages / ElectricBorder intégrés.
 *Reste* : métadonnées de modèles éditables (alias, notes — table prête), identité visuelle personnalisée par image, logos officiels sous réserve des chartes des fournisseurs.
 
-## Phase 5 — Site vitrine : à faire
-React + Vite + Tailwind + Motion sur Vercel ; LogoLoop, DepthText, OrbitImages, ElectricBorder ; pages Accueil, Fonctionnalités, Fournisseurs, Modèles, Thèmes, Documentation, FAQ, Téléchargements, À propos.
+## Phase 5 — Site vitrine : faite, à déployer
+`apps/website` (React + Vite + Tailwind + Motion), page unique : histoire en défilement épinglé (scrub vidéo image par image, île, vision, découverte, station), fonctionnalités, fournisseurs (OrbitImages + LogoLoop + tableau issu des préréglages), thèmes (aperçus générés par le vrai moteur de thèmes), téléchargements (API GitHub, état vide explicite tant qu’aucune release n’existe), documentation, FAQ, à propos (DepthText). Vérifié en 1440×900 et 390×844.
+*Reste* : déploiement Vercel (compte du propriétaire), audit Lighthouse, hébergement des visuels sur un domaine maîtrisé.
 
 ## Phase 6 — Qualité et publication : commencée
 Fait : CI (typecheck, tests TS et Rust, build). À faire : updater signé, workflow de release, tests d’interface (Playwright / WebDriver Tauri), audit d’accessibilité, profilage des animations.

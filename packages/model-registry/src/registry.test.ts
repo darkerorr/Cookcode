@@ -91,3 +91,12 @@ describe('syncProviderModels', () => {
     expect(isSyncDue('2026-01-30T00:00:00Z', now)).toBe(true);
   });
 });
+
+describe('monogramDataUri', () => {
+  it('escapes markup and rejects non-hex colours', async () => {
+    const { monogramDataUri } = await import('./index');
+    const uri = decodeURIComponent(monogramDataUri('<s', 'red;x'));
+    expect(uri).not.toContain('<s<');
+    expect(uri).toContain('#888888');
+  });
+});
