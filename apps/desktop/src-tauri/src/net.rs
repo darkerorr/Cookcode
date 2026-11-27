@@ -69,7 +69,11 @@ pub fn is_forbidden_header(name: &str) -> bool {
 /// Response headers forwarded to the webview (enough for errors & rate limits).
 fn is_forwarded_header(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
-    n == "content-type" || n == "retry-after" || n.starts_with("x-ratelimit") || n.starts_with("anthropic-ratelimit") || n == "x-request-id" || n == "request-id"
+    matches!(
+        n.as_str(),
+        "content-type" | "retry-after" | "x-request-id" | "request-id" | "link" | "x-oauth-scopes" | "x-accepted-github-permissions"
+    ) || n.starts_with("x-ratelimit")
+        || n.starts_with("anthropic-ratelimit")
 }
 
 /// Incremental UTF-8 decoder: emits complete characters, keeps a partial tail.
@@ -269,6 +273,16 @@ mod tests {
         }
         assert!(!is_forbidden_header("anthropic-version"));
         assert!(!is_forbidden_header("content-type"));
+    }
+
+    #[test]
+    fn forwards_only_useful_response_headers() {
+        for h in ["Link", "x-ratelimit-reset", "X-OAuth-Scopes", "retry-after", "x-accepted-github-permissions"] {
+            assert!(is_forwarded_header(h), "{h}");
+        }
+        for h in ["set-cookie", "x-secret", "authorization", "server"] {
+            assert!(!is_forwarded_header(h), "{h}");
+        }
     }
 }
 

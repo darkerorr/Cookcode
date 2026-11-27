@@ -1,0 +1,69 @@
+/*
+ * Bridge between Arc UI design tokens and CookCode theme tokens (--cc-*).
+ * Arc components stay byte-identical to their published source; this file is
+ * what makes them follow every CookCode theme (glass, solid, light, dark).
+ * Load it once, after the theme engine has set --cc-* on <html>.
+ */
+:root {
+  --background: var(--cc-bg);
+  --foreground: var(--cc-text);
+  --surface: var(--cc-surface-2);
+  --surface-muted: var(--cc-surface-3);
+  --surface-raised: var(--cc-surface-solid);
+  --border: var(--cc-border);
+  --border-strong: var(--cc-border-strong);
+  --text-secondary: var(--cc-text-muted);
+  --text-muted: var(--cc-text-subtle);
+  --accent: var(--cc-accent);
+  --focus-ring: var(--cc-accent-ring);
+  --success: var(--cc-success);
+  --warning: var(--cc-warning);
+  --danger: var(--cc-danger);
+  --info: var(--cc-accent-2);
+
+  --font-body: var(--cc-font-sans);
+  --font-display: var(--cc-font-display);
+  --text-xs: 0.75rem;
+  --text-sm: 0.857rem;
+  --text-base: 1rem;
+  --text-field: 1rem;
+  --text-xl: 1.3rem;
+  --text-3xl: 1.9rem;
+  --leading-body: 1.5;
+  --leading-display: 1.15;
+  --tracking-body: 0;
+  --tracking-display: var(--cc-display-tracking);
+
+  --space-2: calc(0.5rem * var(--cc-space, 1));
+  --space-3: calc(0.75rem * var(--cc-space, 1));
+  --space-4: calc(1rem * var(--cc-space, 1));
+  --space-5: calc(1.25rem * var(--cc-space, 1));
+  --space-8: calc(2rem * var(--cc-space, 1));
+  --space-12: calc(3rem * var(--cc-space, 1));
+
+  --radius-control: var(--cc-radius-sm);
+  --radius-panel: var(--cc-radius-md);
+  --radius-pill: 999px;
+  --control-height-md: var(--cc-control-height);
+  --shadow-floating: var(--cc-shadow-lg);
+
+  --duration-instant: calc(var(--cc-dur-fast) * 0.7);
+  --duration-fast: var(--cc-dur-fast);
+  --duration-standard: var(--cc-dur-base);
+  --duration-considered: var(--cc-dur-slow);
+  --duration-spring: var(--cc-dur-base);
+  --ease-standard: var(--cc-ease);
+  --ease-enter: var(--cc-ease);
+  --ease-spring: var(--cc-spring);
+
+  --tone-teal: #2dd4bf;
+  --tone-sky: #38bdf8;
+  --tone-orchid: #e879f9;
+  --tone-violet: #a78bfa;
+  --tone-rose: #fb7185;
+  --tone-amber: #fbbf24;
+  --segment-0: var(--cc-accent);
+  --segment-1: var(--cc-accent-2);
+  --segment-2: var(--cc-success);
+  --segment-3: var(--cc-warning);
+}

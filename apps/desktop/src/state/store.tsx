@@ -17,7 +17,7 @@ import {
 import { ProviderError, UNKNOWN_CAPABILITIES, type ProviderConfig } from '@cookcode/shared';
 import { nativeExecutor, nativeTransport, secureStore, type BindingStatus } from '../lib/native';
 
-export type ViewId = 'chat' | 'compare' | 'models' | 'providers' | 'appearance' | 'privacy';
+export type ViewId = 'chat' | 'compare' | 'models' | 'providers' | 'github' | 'appearance' | 'privacy';
 
 export interface Toast {
   id: number;
@@ -309,8 +309,17 @@ export function AppProvider({ db, children }: { db: Database; children: ReactNod
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
-export async function bootDatabase(): Promise<Database> {
-  const db = await openDatabase(nativeExecutor);
-  await db.messages.recoverInterrupted();
-  return db;
+let boot: Promise<Database> | null = null;
+
+/** Opens the database once per app session, even if React runs the boot effect twice (StrictMode). */
+export function bootDatabase(): Promise<Database> {
+  boot ??= (async () => {
+    const db = await openDatabase(nativeExecutor);
+    await db.messages.recoverInterrupted();
+    return db;
+  })();
+  boot.catch(() => {
+    boot = null; // allow a retry after a failure
+  });
+  return boot;
 }

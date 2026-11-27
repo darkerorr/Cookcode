@@ -4,6 +4,7 @@ import { ModelsView } from './views/ModelsView';
 import { ProvidersView } from './views/ProvidersView';
 import { AppearanceView } from './views/AppearanceView';
 import { PrivacyView } from './views/PrivacyView';
+import { GithubView } from './views/github/GithubView';
 import { useApp, type ViewId } from './state/store';
 import { Icon, type IconName } from './components/ui';
 
@@ -12,6 +13,7 @@ const NAV: Array<{ id: ViewId; label: string; icon: IconName }> = [
   { id: 'compare', label: 'Comparer', icon: 'compare' },
   { id: 'models', label: 'Modèles', icon: 'models' },
   { id: 'providers', label: 'Fournisseurs', icon: 'providers' },
+  { id: 'github', label: 'GitHub', icon: 'github' },
   { id: 'appearance', label: 'Apparence', icon: 'appearance' },
   { id: 'privacy', label: 'Données', icon: 'privacy' },
 ];
@@ -34,6 +36,7 @@ export function App() {
         {view === 'compare' && <CompareView />}
         {view === 'models' && <ModelsView />}
         {view === 'providers' && <ProvidersView />}
+        {view === 'github' && <GithubView />}
         {view === 'appearance' && <AppearanceView />}
         {view === 'privacy' && <PrivacyView />}
       </main>

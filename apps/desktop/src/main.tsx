@@ -6,11 +6,14 @@ import '@fontsource-variable/fraunces';
 import '@fontsource-variable/jetbrains-mono';
 import '@fontsource/chakra-petch/500.css';
 import '@fontsource/chakra-petch/700.css';
+import '@cookcode/ui-arc/tokens.css';
 import './styles/app.css';
+import './styles/github.css';
 import './styles/highlight.css';
 import type { Database } from '@cookcode/database';
 import { AppProvider, bootDatabase } from './state/store';
 import { App } from './App';
+import { GithubProvider } from './state/github';
 import { inDesktopRuntime } from './lib/native';
 
 function Boot() {
@@ -41,7 +44,9 @@ function Boot() {
   if (!db) return <div className="boot" aria-busy="true"><span className="spinner" /></div>;
   return (
     <AppProvider db={db}>
-      <App />
+      <GithubProvider>
+        <App />
+      </GithubProvider>
     </AppProvider>
   );
 }

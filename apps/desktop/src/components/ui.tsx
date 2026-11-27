@@ -56,6 +56,7 @@ const ICONS = {
   check: <path d="M5 12l5 5 9-10" />,
   key: <><circle cx="8" cy="15" r="4" /><path d="M11 12l8-8M16 7l3 3" /></>,
   pin: <path d="M9 4h6l-1 6 4 3H6l4-3zM12 13v7" />,
+  github: <><circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="7" r="2" /><path d="M6 7v10M18 9c0 5-6 3-12 8" /></>,
 } as const;
 
 export function ProviderMark({ provider, modelId, size = 28 }: { provider: Pick<ProviderConfig, 'name' | 'identity'>; modelId?: string; size?: number }) {

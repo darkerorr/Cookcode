@@ -1,0 +1,15 @@
+{
+  "name": "@cookcode/ui-arc",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Free Arc UI components (MIT, uiarc.dev) themed with CookCode tokens",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tokens.css": "./src/arc-tokens.css"
+  },
+  "scripts": { "typecheck": "tsc -p tsconfig.json" },
+  "dependencies": { "lucide-react": "~1.72.0", "motion": "^14.14.0" },
+  "peerDependencies": { "react": ">=19", "react-dom": ">=19" },
+  "devDependencies": { "@types/react": "^19.2.0", "@types/react-dom": "^19.2.0", "react": "^19.3.1", "react-dom": "^19.3.1" }
+}
