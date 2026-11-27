@@ -1,0 +1,27 @@
+# Sécurité
+
+## Modèle de menace
+
+| Menace | Mesure |
+|---|---|
+| Fuite de clé sur disque | Clés uniquement dans le trousseau OS (`keyring` : Keychain macOS, Credential Manager Windows, Secret Service Linux). SQLite ne contient que `secret_ref`. Un test vérifie l’absence de colonne de clé. |
+| Fuite de clé via l’interface (XSS dans une réponse de modèle) | Le webview ne relit jamais une clé. Markdown rendu sans HTML brut, images distantes bloquées, liens ouverts hors de l’app (https uniquement). CSP stricte : `connect-src ipc:` — le webview ne peut joindre aucun hôte. |
+| Exfiltration d’une clé vers un autre hôte | Chaque clé est **liée** à une URL de base et un schéma d’auth (`secrets.rs`). `http_request` refuse toute URL hors de ce préfixe (même schéma, hôte, port ; segments `..` résolus avant comparaison). Changer l’URL ou le schéma exige de ressaisir la clé. |
+| Clé transmise par redirection | Redirections désactivées (`Policy::none`). Testé contre un serveur local. |
+| En-têtes forgés par le webview | `authorization`, `x-api-key`, `x-goog-api-key`, `cookie`, `host`, `proxy-*`, `sec-*`… refusés. |
+| HTTP en clair | Autorisé seulement pour boucle locale et réseaux privés (Ollama, LM Studio, passerelles internes). |
+| Clé dans les messages d’erreur | Masquage côté Rust (valeur exacte) et côté TS (motifs connus : `sk-`, `nvapi-`, `hf_`, `gsk_`, `AIza`…). |
+| Réponses énormes ou bloquées | Plafond 64 Mio par réponse, délai de connexion 15 s, délai d’inactivité configurable entre fragments, annulation. |
+| Données corrompues | Réponses validées par gardes de type ; JSON SQLite corrompu → valeur de repli. |
+| Base d’une version plus récente | Refus explicite de rétrograder le schéma. |
+
+## Limites connues
+
+- Un fournisseur **sans clé** (`auth: none`) peut être lié à n’importe quelle URL : une XSS hypothétique pourrait s’en servir comme relais. Le risque est limité par la CSP et le rendu Markdown sûr.
+- Les commandes SQL sont génériques : le webview peut lire ou modifier la base locale (qui ne contient aucun secret).
+- Sous Linux, sans service Secret Service actif, l’enregistrement d’une clé échoue avec un message explicite ; il n’y a volontairement **aucun repli en clair**.
+- Les mises à jour automatiques signées ne sont pas encore en place (voir RELEASING.md).
+
+## Signaler une vulnérabilité
+
+Ouvrir une *security advisory* privée sur GitHub plutôt qu’une issue publique.

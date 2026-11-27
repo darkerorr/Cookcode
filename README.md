@@ -1,1 +1,48 @@
-# Cookcode
+# CookCode
+
+Application de bureau pour connecter, découvrir, comparer et utiliser les modèles d’IA de nombreux fournisseurs — avec vos propres clés, sans serveur intermédiaire.
+
+> **État : V1 en développement.** Fondations, fournisseurs, catalogue, conversations, comparaison et moteur de thèmes sont implémentés et testés. Le site vitrine, les mises à jour signées et les pièces jointes restent à faire — voir [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Ce que fait CookCode aujourd’hui
+
+- **16 fournisseurs préconfigurés** (OpenRouter, OpenAI, Anthropic, Google Gemini, NVIDIA NIM, Hugging Face, Mistral, DeepSeek, Groq, Together, Cerebras, Fireworks, Perplexity, Cohere, Ollama, LM Studio) et **fournisseurs personnalisés** (toute URL compatible OpenAI, Anthropic ou Gemini).
+- **Découverte des modèles** réellement listés pour votre clé, avec historique de synchronisation ; un modèle devient « vérifié » seulement après une vraie réponse.
+- **Catalogue** : recherche instantanée, filtres (fournisseur, capacités, favoris, texte, disponibilité), tri, fiche détaillée. Les informations absentes restent « non communiquées » : rien n’est deviné.
+- **Conversations** : streaming, arrêt, régénération, modification et renvoi, instructions système, paramètres de génération, Markdown sûr avec coloration syntaxique, historique local avec recherche.
+- **Comparaison** de 2 à 4 modèles en parallèle, avec erreurs et délais indépendants.
+- **11 thèmes** (Liquid Glass, Frosted Glass, VisionOS, AMOLED, Minimal Dark/Light, Aurora, Cyberpunk, Neon, Crystal, Obsidian) + thèmes personnalisés, réglages de transparence, flou, arrondis, densité, taille du texte et animations.
+
+## Sécurité en bref
+
+Les clés API vont dans le **trousseau du système** et ne repassent jamais par l’interface : la couche native Rust les injecte dans les requêtes, uniquement vers l’URL à laquelle chaque clé est liée. Détails : [docs/SECURITY.md](docs/SECURITY.md).
+
+## Démarrer
+
+Prérequis : Node ≥ 22.13, pnpm ≥ 10, Rust stable, et les [dépendances système de Tauri 2](https://v2.tauri.app/start/prerequisites/) (sous Linux : webkit2gtk-4.1, libsoup-3, un service Secret Service).
+
+```bash
+pnpm install
+pnpm check            # typecheck + tests TypeScript
+pnpm dev:desktop      # lance l’application (Vite + Tauri)
+cd apps/desktop/src-tauri && cargo test   # tests natifs
+```
+
+## Organisation
+
+```
+apps/desktop          Application Tauri 2 (React + Rust)
+packages/shared       Types du domaine, erreurs, validation d’URL, masquage des secrets
+packages/providers    Interface d’adaptateur, protocoles, préréglages fournisseurs
+packages/model-registry  Catalogue, identités visuelles, synchronisation
+packages/database     Schéma SQLite, migrations, dépôts
+packages/chat-engine  Contexte, streaming, annulation, comparaison
+packages/theme-engine Thèmes et préférences d’apparence
+packages/ui-effects   Composants React Bits (licence propre, voir ci-dessous)
+docs/                 Architecture, sécurité, fournisseurs, base, design, dev, releases
+```
+
+## Licences
+
+La licence de CookCode n’a pas encore été choisie par le propriétaire du dépôt.
+Les composants de `packages/ui-effects` proviennent de [React Bits](https://reactbits.dev) sous **MIT + Commons Clause** ([texte](packages/ui-effects/LICENSE-REACT-BITS.md)) : ils peuvent être livrés dans CookCode mais ne doivent pas être redistribués ni vendus seuls. OrbitImages a été créé par Dominik Koch.
