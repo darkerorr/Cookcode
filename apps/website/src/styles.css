@@ -876,3 +876,19 @@ footer[id] {
     width: calc(45vw - 9px);
   }
 }
+
+/* provider marks: official logos on a light tile (same rules as the desktop app) */
+.sitemark {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 4px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(16, 41, 26, 0.12);
+}
+.sitemark img { width: 100%; height: 100%; object-fit: contain; }
+.sitemark--initials { color: #52525b; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; background: #f1f2ef; }
+#fournisseurs .orbit-item-inner { background: #fff; padding: 18%; box-shadow: inset 0 0 0 1px rgba(16, 41, 26, 0.1); }
+#fournisseurs .orbit-image { object-fit: contain; }

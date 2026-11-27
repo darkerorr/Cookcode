@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_THEMES, DEFAULT_PREFS, contrast, createCustomTheme, getBuiltInTheme, resolveTheme, sanitizePrefs } from './index';
 
-const REQUIRED = ['liquid-glass', 'frosted-glass', 'visionos', 'amoled', 'minimal-dark', 'minimal-light', 'aurora', 'cyberpunk', 'neon', 'crystal', 'obsidian'];
+const REQUIRED = ['cookcode', 'liquid-glass', 'frosted-glass', 'visionos', 'amoled', 'minimal-dark', 'minimal-light', 'aurora', 'cyberpunk', 'neon', 'crystal', 'obsidian'];
 
 describe('built-in themes', () => {
   it('ships every requested theme with a unique id', () => {
@@ -29,6 +29,21 @@ describe('built-in themes', () => {
   }
 });
 
+describe('design tokens', () => {
+  it('exposes a type scale and a 4px spacing grid that follow user preferences', () => {
+    const t = getBuiltInTheme('cookcode')!;
+    const base = resolveTheme(t, DEFAULT_PREFS).vars;
+    expect(base['--cc-text-base']).toBe('14.00px');
+    expect(base['--cc-space-4']).toBe('16px');
+    const big = resolveTheme(t, { ...DEFAULT_PREFS, fontScale: 1.1, density: 'compact' }).vars;
+    expect(big['--cc-text-base']).toBe('15.40px');
+    expect(big['--cc-space-4']).toBe('13.1px');
+  });
+  it('uses CookCode as the default theme', () => {
+    expect(DEFAULT_PREFS.themeId).toBe('cookcode');
+  });
+});
+
 describe('resolveTheme', () => {
   const glass = getBuiltInTheme('liquid-glass')!;
   it('applies user overrides', () => {
@@ -42,6 +57,11 @@ describe('resolveTheme', () => {
     expect(resolveTheme(glass, DEFAULT_PREFS, true)).toMatchObject({ reducedMotion: true });
     expect(resolveTheme(glass, { ...DEFAULT_PREFS, motion: 'full' }, true).reducedMotion).toBe(false);
     expect(resolveTheme(glass, { ...DEFAULT_PREFS, motion: 'off' }).vars['--cc-dur-base']).toBe('0ms');
+  });
+  it('skips the backdrop filter on opaque surfaces', () => {
+    expect(resolveTheme(getBuiltInTheme('cookcode')!, DEFAULT_PREFS).vars['--cc-glass-filter']).toBe('none');
+    expect(resolveTheme(getBuiltInTheme('cookcode')!, DEFAULT_PREFS).vars['--cc-chrome-filter']).toMatch(/blur/);
+    expect(resolveTheme(getBuiltInTheme('liquid-glass')!, DEFAULT_PREFS).vars['--cc-glass-filter']).toMatch(/blur/);
   });
   it('opaque themes produce opaque surfaces', () => {
     expect(resolveTheme(getBuiltInTheme('amoled')!, DEFAULT_PREFS).vars['--cc-surface-1']).toMatch(/, 1\)$/);

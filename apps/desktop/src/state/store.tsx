@@ -17,7 +17,7 @@ import {
 import { ProviderError, UNKNOWN_CAPABILITIES, type ProviderConfig } from '@cookcode/shared';
 import { nativeExecutor, nativeTransport, secureStore, type BindingStatus } from '../lib/native';
 
-export type ViewId = 'chat' | 'compare' | 'models' | 'providers' | 'github' | 'appearance' | 'privacy';
+export type ViewId = 'home' | 'chat' | 'compare' | 'models' | 'providers' | 'github' | 'appearance' | 'privacy';
 
 export interface Toast {
   id: number;
@@ -40,6 +40,9 @@ interface AppState {
   view: ViewId;
   toasts: Toast[];
   compareSeed: string[];
+  /** Conversation the chat view should open next (set from the dashboard). */
+  pendingConversation: string | null;
+  openConversation(id: string | null): void;
   setCompareSeed(keys: string[]): void;
   setView(v: ViewId): void;
   notify(text: string, tone?: Toast['tone']): void;
@@ -92,9 +95,10 @@ export function AppProvider({ db, children }: { db: Database; children: ReactNod
   const [syncing, setSyncing] = useState<Set<string>>(new Set());
   const [prefs, setPrefsState] = useState<AppearancePrefs>(DEFAULT_PREFS);
   const [customThemes, setCustomThemes] = useState<StoredTheme[]>([]);
-  const [view, setView] = useState<ViewId>('chat');
+  const [view, setView] = useState<ViewId>('home');
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [compareSeed, setCompareSeed] = useState<string[]>([]);
+  const [pendingConversation, setPendingConversation] = useState<string | null>(null);
   const toastId = useRef(0);
   const systemReduced = useReducedMotionQuery();
 
@@ -302,7 +306,11 @@ export function AppProvider({ db, children }: { db: Database; children: ReactNod
   }, [models, providers, favorites]);
 
   const value: AppState = {
-    db, chat, providers, bindings, models, favorites, catalog, syncing, prefs, themes, customThemes, view, toasts, compareSeed, setCompareSeed,
+    db, chat, providers, bindings, models, favorites, catalog, syncing, prefs, themes, customThemes, view, toasts, compareSeed, setCompareSeed, pendingConversation,
+    openConversation: (id: string | null) => {
+      setPendingConversation(id);
+      setView('chat');
+    },
     setView, notify, dismissToast, addProvider, updateProvider, removeProvider, testProvider, syncProvider,
     addManualModel, removeModel, toggleFavorite, setPrefs, saveCustomTheme, deleteCustomTheme, reloadModels,
   };

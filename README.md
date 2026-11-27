@@ -6,6 +6,9 @@ Application de bureau pour connecter, découvrir, comparer et utiliser les modè
 
 ## Ce que fait CookCode aujourd’hui
 
+- **Vue d’ensemble** : fournisseurs, modèles, requêtes IA mesurées localement, GitHub, conversations et activité récentes ; uniquement des données réelles, états vides sinon.
+- **Logos officiels** des fournisseurs, issus de leurs pages de marque (voir `packages/brand/README.md`).
+
 - **16 fournisseurs préconfigurés** (OpenRouter, OpenAI, Anthropic, Google Gemini, NVIDIA NIM, Hugging Face, Mistral, DeepSeek, Groq, Together, Cerebras, Fireworks, Perplexity, Cohere, Ollama, LM Studio) et **fournisseurs personnalisés** (toute URL compatible OpenAI, Anthropic ou Gemini).
 - **Découverte des modèles** réellement listés pour votre clé, avec historique de synchronisation ; un modèle devient « vérifié » seulement après une vraie réponse.
 - **Catalogue** : recherche instantanée, filtres (fournisseur, capacités, favoris, texte, disponibilité), tri, fiche détaillée. Les informations absentes restent « non communiquées » : rien n’est deviné.
@@ -41,6 +44,7 @@ packages/model-registry  Catalogue, identités visuelles, synchronisation
 packages/database     Schéma SQLite, migrations, dépôts
 packages/chat-engine  Contexte, streaming, annulation, comparaison
 packages/theme-engine Thèmes et préférences d’apparence
+packages/brand        Logos officiels et registre des marques
 packages/github       Client de l’API GitHub
 packages/ui-effects   Composants React Bits (licence propre, voir ci-dessous)
 packages/ui-arc       Composants Arc UI gratuits (MIT)

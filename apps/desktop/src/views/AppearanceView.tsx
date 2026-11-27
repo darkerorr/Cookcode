@@ -111,12 +111,16 @@ export function AppearanceView() {
   const theme = themes.find(t => t.id === prefs.themeId) ?? BUILT_IN_THEMES[0]!;
   const customIds = new Set(customThemes.map(t => t.id));
   return (
-    <section className="pane glass pane--scroll" aria-label="Apparence">
-      <header className="pane__head">
-        <h1 className="pane__title">Apparence</h1>
-        <span className="spacer" />
-        <Button onClick={() => setPrefs({ ...DEFAULT_PREFS, themeId: prefs.themeId })}>Réinitialiser les réglages</Button>
-        <Button variant="primary" onClick={() => setCreating(true)}><Icon name="plus" size={16} />Créer un thème</Button>
+    <div className="page" aria-labelledby="appearance-title">
+      <header className="page__head">
+        <div>
+          <h1 id="appearance-title" className="page__title">Apparence</h1>
+          <p className="page__subtitle">Chaque thème change la matière, la lumière, les arrondis et la typographie. Les réglages fins s’appliquent par-dessus.</p>
+        </div>
+        <div className="page__actions">
+          <Button onClick={() => setPrefs({ ...DEFAULT_PREFS, themeId: prefs.themeId })}>Réinitialiser les réglages</Button>
+          <Button variant="primary" onClick={() => setCreating(true)}><Icon name="plus" size={16} />Créer un thème</Button>
+        </div>
       </header>
       {creating && <CustomThemeEditor onDone={() => setCreating(false)} />}
       <div className="themegrid">
@@ -144,6 +148,6 @@ export function AppearanceView() {
         </div>
         <p className="fine">« Système » suit le réglage de réduction des animations de votre système d’exploitation.</p>
       </div>
-    </section>
+    </div>
   );
 }

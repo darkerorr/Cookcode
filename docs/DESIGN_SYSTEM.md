@@ -8,6 +8,42 @@ Un thème est une identité complète : matière (verre ou solide), lumière, g�
 
 Polices embarquées (Fontsource, OFL) : Geist, Space Grotesk, Fraunces, Chakra Petch, JetBrains Mono — aucune requête à un service externe.
 
+## Échelles
+
+Toutes les tailles viennent de jetons calculés par le moteur de thèmes ; aucun composant n’utilise de valeur arbitraire.
+
+| Famille | Jetons | Valeurs à 100 % |
+|---|---|---|
+| Typographie | `--cc-text-xs` → `--cc-text-3xl` | 11,5 · 12,5 · 14 · 15 · 17 · 20 · 24 · 30 px (suivent le réglage « Taille du texte ») |
+| Espacement | `--cc-space-1` → `--cc-space-16` | grille de 4 px (4, 8, 12, 16, 20, 24, 32, 40, 48, 64), suit la densité |
+| Graisses | `--cc-weight-regular/medium/semibold` | 420, 520, 600 |
+| États | `--cc-hover`, `--cc-pressed`, `--cc-disabled-opacity`, `--cc-accent-ring` | survol, appui, désactivé, focus |
+| Rayons | `--cc-radius-sm/md/lg/xl` | dérivés du thème |
+| Mouvement | `--cc-dur-fast/base/slow`, `--cc-ease` | coupés en mouvement réduit |
+
+## Matières : contenu et chrome
+
+- **Contenu** (`.glass`, panneaux, cartes) : surface du thème. Le flou n’est appliqué que si la surface est translucide (`--cc-glass-filter` vaut `none` sur les surfaces opaques).
+- **Chrome** (`.chrome` : barre latérale, menus, dialogues, notifications) : seul endroit où le verre est utilisé (`--cc-chrome-bg`, `--cc-chrome-filter`).
+
+Thème par défaut : **CookCode** (graphite, surfaces pleines, accent cobalt `#8ab4ff`, second accent sarcelle `#5eead4`, repris du logo).
+
+## Marques des fournisseurs
+
+Les logos viennent de `@cookcode/brand` (voir son README pour la provenance de chaque fichier). `BrandMark` place chaque logo dans une tuile carrée de taille fixe, choisit la variante claire ou sombre selon `data-scheme`, et affiche des initiales neutres quand aucun logo officiel ne peut être utilisé.
+
+## Composants d’interface
+
+| Composant | Rôle |
+|---|---|
+| `BrandMark` / `ProviderMark` | identité d’un fournisseur ou du laboratoire d’un modèle |
+| `Menu` | menu déroulant accessible (flèches, Échap, clic extérieur, retour du focus) |
+| `[data-tooltip]` | infobulle des boutons à icône seule (délai 350 ms) |
+| `.page`, `.page__head` | pages de type document (Vue d’ensemble, Fournisseurs, GitHub, Apparence, Données) |
+| `.pane`, `.column` | espaces de travail en panneaux (Chat, Comparer, Modèles, explorateur GitHub) |
+| `.statcard`, `.panel`, `.row-item`, `.timeline`, `.checklist` | tableau de bord |
+| `.pcard` | carte fournisseur |
+
 ## Ajouter un thème
 
 1. Ajouter un objet à `BUILT_IN_THEMES` (`packages/theme-engine/src/themes.ts`) en renseignant **tous** les champs.

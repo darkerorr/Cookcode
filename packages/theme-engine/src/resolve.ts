@@ -9,6 +9,18 @@ const DENSITY: Record<Density, { control: number; space: number }> = {
   spacious: { control: 42, space: 1.18 },
 };
 
+const TYPE_SCALE: Record<string, number> = { xs: 11.5, sm: 12.5, base: 14, md: 15, lg: 17, xl: 20, '2xl': 24, '3xl': 30 };
+
+function typeScale(scale: number): Record<string, string> {
+  return Object.fromEntries(Object.entries(TYPE_SCALE).map(([k, v]) => [`--cc-text-${k}`, `${(v * scale).toFixed(2)}px`]));
+}
+
+const SPACE_STEPS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16];
+
+function spaceScale(density: number): Record<string, string> {
+  return Object.fromEntries(SPACE_STEPS.map(n => [`--cc-space-${n}`, `${Math.round(n * 4 * density * 10) / 10}px`]));
+}
+
 /** Builds a user theme from a built-in base plus validated overrides. */
 export function createCustomTheme(id: string, base: ThemeDefinition, overrides: CustomThemeOverrides): ThemeDefinition {
   const palette = { ...base.palette };
@@ -86,7 +98,8 @@ export function resolveTheme(theme: ThemeDefinition, prefs: AppearancePrefs, sys
     '--cc-selection': rgba(accent, 0.3),
     '--cc-blur': `${blur}px`,
     '--cc-saturate': `${theme.glass.saturate}%`,
-    '--cc-glass-filter': blur > 0 ? `blur(${blur}px) saturate(${theme.glass.saturate}%)` : 'none',
+    // Blur only where it can be seen: opaque surfaces skip the (costly) backdrop filter.
+    '--cc-glass-filter': blur > 0 && !opaque ? `blur(${blur}px) saturate(${theme.glass.saturate}%)` : 'none',
     '--cc-specular': theme.glass.specular > 0
       ? `inset 0 1px 0 ${rgba('#ffffff', theme.glass.specular * (dark ? 0.35 : 0.9))}, inset 0 0 0 1px ${rgba('#ffffff', theme.glass.specular * 0.06)}`
       : 'inset 0 0 0 0 transparent',
@@ -106,6 +119,21 @@ export function resolveTheme(theme: ThemeDefinition, prefs: AppearancePrefs, sys
     '--cc-display-weight': String(theme.type.displayWeight),
     '--cc-display-tracking': theme.type.displayTracking,
     '--cc-font-size': `${(14 * clamp(prefs.fontScale, 0.85, 1.2)).toFixed(2)}px`,
+    // Type scale (px at 100 %, scaled by the user's font size preference).
+    ...typeScale(clamp(prefs.fontScale, 0.85, 1.2)),
+    // 4 px spacing grid, scaled by density.
+    ...spaceScale(density.space),
+    '--cc-weight-regular': '420',
+    '--cc-weight-medium': '520',
+    '--cc-weight-semibold': '600',
+    '--cc-leading-tight': '1.2',
+    '--cc-leading-body': '1.55',
+    '--cc-hover': rgba(dark ? '#ffffff' : '#0a0a0a', dark ? 0.045 : 0.04),
+    '--cc-pressed': rgba(dark ? '#ffffff' : '#0a0a0a', dark ? 0.08 : 0.07),
+    '--cc-disabled-opacity': '0.45',
+    // Chrome = navigation and floating surfaces: the only places that use glass.
+    '--cc-chrome-bg': blur > 0 ? rgba(mix(p.bg, p.surface, 0.6), dark ? 0.72 : 0.7) : mix(p.bg, p.surface, dark ? 0.5 : 0.85),
+    '--cc-chrome-filter': blur > 0 ? `blur(${Math.max(blur, 16)}px) saturate(${theme.glass.saturate}%)` : 'none',
     '--cc-control-height': `${density.control}px`,
     '--cc-space': String(density.space),
     '--cc-ease': theme.motion.ease,

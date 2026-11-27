@@ -8,8 +8,13 @@ export function PrivacyView() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   useEffect(() => void getAppInfo().then(setInfo).catch(() => setInfo(null)), []);
   return (
-    <section className="pane glass pane--scroll prose" aria-label="Données et confidentialité">
-      <header className="pane__head"><h1 className="pane__title">Vos données</h1></header>
+    <div className="page prose" aria-labelledby="privacy-title">
+      <header className="page__head">
+        <div>
+          <h1 id="privacy-title" className="page__title">Données et sécurité</h1>
+          <p className="page__subtitle">Ce qui reste sur cette machine, où sont vos clés et à qui partent vos messages.</p>
+        </div>
+      </header>
       <div className="prose__body">
         <h2>Ce qui reste sur cette machine</h2>
         <p>
@@ -41,6 +46,6 @@ export function PrivacyView() {
         </p>
         {info && <p className="fine">CookCode {info.version} ({info.platform})</p>}
       </div>
-    </section>
+    </div>
   );
 }

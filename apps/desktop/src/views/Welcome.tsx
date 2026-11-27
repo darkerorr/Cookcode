@@ -2,14 +2,14 @@ import { useMemo } from 'react';
 import { DepthText, OrbitImages } from '@cookcode/ui-effects';
 import { PROVIDER_PRESETS } from '@cookcode/providers';
 import { useApp } from '../state/store';
-import { monogramSvg } from '../lib/marks';
+import { brandOrbitImage } from '../lib/brandImages';
 import { Button, Icon } from '../components/ui';
 
 /** First-run screen: the providers CookCode can connect to, orbiting the name. */
 export function Welcome() {
   const { setView, prefs, themes } = useApp();
   const images = useMemo(
-    () => PROVIDER_PRESETS.map(p => ({ src: monogramSvg(p.identity.monogram, p.identity.color), alt: p.name })),
+    () => PROVIDER_PRESETS.map(p => ({ src: brandOrbitImage(p.id, p.name), alt: p.name })),
     [],
   );
   // Extrusion in the secondary accent so it never melts into the face colour.

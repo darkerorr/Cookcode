@@ -10,7 +10,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@cookcode/model-registry": "workspace:*",
+    "@cookcode/brand": "workspace:*",
     "@cookcode/providers": "workspace:*",
     "@cookcode/theme-engine": "workspace:*",
     "@cookcode/ui-effects": "workspace:*",

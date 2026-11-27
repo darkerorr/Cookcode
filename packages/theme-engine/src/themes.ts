@@ -12,6 +12,35 @@ const SPRING = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
  */
 export const BUILT_IN_THEMES: readonly ThemeDefinition[] = [
   {
+    id: 'cookcode',
+    name: 'CookCode',
+    description: 'L’identité CookCode : graphite profond, surfaces pleines et nettes, verre réservé à la navigation, accent cobalt.',
+    scheme: 'dark',
+    palette: {
+      bg: '#0a0b0e',
+      backdrop:
+        'radial-gradient(70% 45% at 50% -12%, rgba(138,180,255,0.10), transparent 70%), linear-gradient(180deg, #0c0d11, #0a0b0e 40%)',
+      surface: '#121318',
+      surfaceAlpha: 1,
+      border: '#ffffff',
+      borderAlpha: 0.075,
+      text: '#ededf0',
+      textMuted: '#a3a6b1',
+      textSubtle: '#737786',
+      accent: '#8ab4ff',
+      accent2: '#5eead4',
+      danger: '#ff7a85',
+      warning: '#f5c461',
+      success: '#4fd18b',
+    },
+    glass: { blur: 20, saturate: 150, specular: 0.12, noise: 0 },
+    shape: { radius: 12, borderWidth: 1 },
+    depth: { shadowColor: '#000000', shadowStrength: 0.55, glow: 0.12 },
+    type: { sans: FONTS.sans, display: FONTS.sans, mono: FONTS.mono, displayWeight: 600, displayTracking: '-0.022em' },
+    motion: { scale: 0.9, ease: 'cubic-bezier(0.2, 0.8, 0.2, 1)', spring: 'cubic-bezier(0.3, 1.25, 0.5, 1)' },
+    effects: { electric: false },
+  },
+  {
     id: 'liquid-glass',
     name: 'Liquid Glass',
     description: 'Verre épais et fluide, reflets spéculaires, couleurs qui coulent sous les surfaces.',

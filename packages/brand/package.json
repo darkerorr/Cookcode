@@ -1,0 +1,9 @@
+{
+  "name": "@cookcode/brand",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Official provider logos and the brand registry used across CookCode",
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc -p tsconfig.json" }
+}

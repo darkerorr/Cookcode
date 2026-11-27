@@ -62,7 +62,7 @@ export interface AppearancePrefs {
 }
 
 export const DEFAULT_PREFS: AppearancePrefs = {
-  themeId: 'liquid-glass',
+  themeId: 'cookcode',
   accent: null,
   surfaceOpacity: null,
   blur: null,

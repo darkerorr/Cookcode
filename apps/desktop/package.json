@@ -11,6 +11,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@cookcode/brand": "workspace:*",
     "@cookcode/chat-engine": "workspace:*",
     "@cookcode/database": "workspace:*",
     "@cookcode/github": "workspace:*",

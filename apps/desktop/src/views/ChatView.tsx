@@ -304,9 +304,17 @@ function SettingsDialog({ conversation, onClose, onSaved }: { conversation: Conv
 }
 
 export function ChatView() {
-  const { db, chat, providers, notify } = useApp();
+  const { db, chat, providers, notify, pendingConversation, openConversation } = useApp();
   const { entry, provider } = useModelLookup();
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(pendingConversation);
+  // Consume a conversation opened from elsewhere (dashboard) once.
+  useEffect(() => {
+    if (pendingConversation) {
+      setActiveId(pendingConversation);
+      openConversation(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingConversation]);
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [model, setModel] = useState<ModelRef | null>(null);
   const [showSettings, setShowSettings] = useState(false);

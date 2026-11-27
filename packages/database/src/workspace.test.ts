@@ -77,6 +77,11 @@ describe('activity and usage', () => {
     await db.usage.record({ providerName: 'Mistral', modelId: 'm', kind: 'chat', status: 'success', latencyMs: 3000 });
     await db.usage.record({ providerName: 'Groq', modelId: 'm', kind: 'compare', status: 'error', errorKind: 'rate_limit', latencyMs: 100 });
     expect(await db.usage.summary()).toEqual({ requests: 3, errors: 1, requestsWithTokens: 1, inputTokens: 10, outputTokens: 5, avgLatencyMs: 2000 });
+    const byProvider = await db.usage.byProvider();
+    expect(byProvider).toHaveLength(3);
+    expect(byProvider.find(p => p.providerName === 'Groq')).toMatchObject({ requests: 1, errors: 1 });
+    expect(byProvider.find(p => p.providerName === 'OpenAI')!.avgLatencyMs).toBe(1000);
+    expect(await db.usage.byProvider('2999-01-01T00:00:00Z')).toEqual([]);
   });
 });
 

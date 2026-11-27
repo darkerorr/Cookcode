@@ -4,8 +4,11 @@ import { ERROR_KIND_LABELS, ProviderError, validateBaseUrl, type AuthScheme, typ
 import type { StoredProvider, SyncRecord } from '@cookcode/database';
 import { useApp } from '../state/store';
 import { secureStore } from '../lib/native';
-import { monogramSvg } from '../lib/marks';
+import { BrandMark } from '../components/brand';
 import { Button, Dialog, Empty, Field, Icon, ProviderMark, relativeTime } from '../components/ui';
+import { Menu } from '../components/menu';
+import { Badge, EmptyState } from '@cookcode/ui-arc';
+import { Ellipsis, PlugZap } from 'lucide-react';
 import { openExternal } from '../lib/native';
 
 const AUTH_LABELS: Record<AuthScheme, string> = {
@@ -118,7 +121,7 @@ function AddProviderDialog({ onClose }: { onClose(): void }) {
         <div className="presets">
           {PROVIDER_PRESETS.map(p => (
             <button key={p.id} type="button" className="preset" onClick={() => pick(p)}>
-              <img src={monogramSvg(p.identity.monogram, p.identity.color)} alt="" width={36} height={36} />
+              <BrandMark presetId={p.id} name={p.name} size={36} />
               <span className="preset__name">{p.name}</span>
               <span className="preset__meta">{p.local ? 'Local' : p.protocol === 'openai-compatible' ? 'Compatible OpenAI' : p.protocol === 'anthropic' ? 'API Messages' : 'API Gemini'}</span>
             </button>
@@ -245,6 +248,21 @@ function EditProviderDialog({ provider, onClose }: { provider: StoredProvider; o
   );
 }
 
+const PROTOCOL_LABEL: Record<string, string> = {
+  'openai-compatible': 'Compatible OpenAI',
+  anthropic: 'API Messages',
+  gemini: 'API Gemini',
+};
+
+function hostOf(url: string): string {
+  try {
+    const u = new URL(url);
+    return u.host + (u.pathname === '/' ? '' : u.pathname);
+  } catch {
+    return url;
+  }
+}
+
 function ProviderCard({ provider }: { provider: StoredProvider }) {
   const { db, bindings, models, syncing, syncProvider, testProvider, removeProvider, addManualModel, removeModel, notify } = useApp();
   const [history, setHistory] = useState<SyncRecord[]>([]);
@@ -257,6 +275,7 @@ function ProviderCard({ provider }: { provider: StoredProvider }) {
   const binding = bindings[provider.id];
   const own = models.filter(m => m.providerId === provider.id);
   const active = own.filter(m => !m.missingSince);
+  const verified = active.filter(m => m.availability === 'verified').length;
   const isSyncing = syncing.has(provider.id);
 
   useEffect(() => {
@@ -264,30 +283,59 @@ function ProviderCard({ provider }: { provider: StoredProvider }) {
   }, [db, provider.id, isSyncing]);
 
   const last = history[0];
+  const lastSuccess = history.find(h => h.status === 'success');
+  const keyMissing = provider.authScheme !== 'none' && !binding?.hasSecret;
+  const status = isSyncing
+    ? { tone: 'info' as const, label: 'Synchronisation…' }
+    : keyMissing
+      ? { tone: 'danger' as const, label: 'Clé manquante' }
+      : last?.status === 'failed'
+        ? { tone: 'warning' as const, label: 'Dernière synchro en échec' }
+        : { tone: 'success' as const, label: provider.authScheme === 'none' ? 'Serveur local' : 'Connecté' };
+
+  const runTest = async () => {
+    setTesting(true);
+    try {
+      setTest(await testProvider(provider));
+    } finally {
+      setTesting(false);
+    }
+  };
+
   return (
-    <article className="provider glass">
-      <header className="provider__head">
+    <article className={`pcard ${isSyncing ? 'is-busy' : ''}`} aria-label={provider.name}>
+      <header className="pcard__head">
         <ProviderMark provider={provider} size={40} />
-        <div className="provider__title">
+        <div className="pcard__title">
           <h3>{provider.name}</h3>
-          <code>{provider.baseUrl}</code>
+          <span className="pcard__host" title={provider.baseUrl}>{hostOf(provider.baseUrl)}</span>
         </div>
-        <div className="provider__status">
-          {provider.authScheme === 'none' ? (
-            <span className="chip">Sans clé</span>
-          ) : binding?.hasSecret ? (
-            <span className="chip chip--ok"><Icon name="key" size={12} />Clé dans le trousseau</span>
-          ) : (
-            <span className="chip chip--bad"><Icon name="key" size={12} />Clé manquante</span>
-          )}
-        </div>
+        <Badge tone={status.tone} size="sm" dot>{status.label}</Badge>
+        <Menu
+          label={`Actions pour ${provider.name}`}
+          trigger={<Ellipsis size={17} aria-hidden="true" />}
+          items={[
+            { label: 'Tester la connexion', onSelect: () => void runTest(), disabled: testing },
+            { label: 'Modifier', onSelect: () => setEditing(true) },
+            { label: showHistory ? 'Masquer l’historique' : 'Historique des synchronisations', onSelect: () => setShowHistory(v => !v) },
+            { label: 'Supprimer', danger: true, onSelect: () => setConfirmDelete(true) },
+          ]}
+        />
       </header>
-      <p className="provider__facts">
-        <span>{active.length} modèle(s)</span>
-        <span>{provider.discovery.mode === 'auto' ? `Synchronisé ${relativeTime(history.find(h => h.status === 'success')?.finishedAt)}` : 'Liste manuelle'}</span>
-        {last?.status === 'failed' && <span className="bad">Dernière synchro en échec : {last.errorMessage}</span>}
-      </p>
+
+      <dl className="pcard__facts">
+        <div><dt>Modèles</dt><dd>{active.length}{verified > 0 && <span className="pcard__sub"> dont {verified} vérifié{verified > 1 ? 's' : ''}</span>}</dd></div>
+        <div><dt>Protocole</dt><dd>{PROTOCOL_LABEL[provider.protocol] ?? provider.protocol}</dd></div>
+        <div><dt>{provider.discovery.mode === 'auto' ? 'Synchronisé' : 'Modèles'}</dt><dd>{provider.discovery.mode === 'auto' ? relativeTime(lastSuccess?.finishedAt) : 'Liste manuelle'}</dd></div>
+        <div><dt>Clé</dt><dd>{provider.authScheme === 'none' ? 'Aucune requise' : binding?.hasSecret ? 'Trousseau système' : 'Absente'}</dd></div>
+      </dl>
+
+      {last?.status === 'failed' && !isSyncing && (
+        <p className="notice notice--bad" role="status"><strong>Échec de la dernière synchronisation</strong><span>{last.errorMessage}</span></p>
+      )}
       {test && <TestResult result={test} />}
+      {testing && <p className="pcard__inline"><span className="spinner spinner--xs" aria-hidden="true" />Test de connexion en cours…</p>}
+
       {provider.discovery.mode === 'manual' && (
         <div className="manual">
           <form className="row" onSubmit={async e => {
@@ -311,22 +359,7 @@ function ProviderCard({ provider }: { provider: StoredProvider }) {
           )}
         </div>
       )}
-      <div className="row provider__actions">
-        <Button size="sm" busy={testing} onClick={async () => { setTesting(true); try { setTest(await testProvider(provider)); } finally { setTesting(false); } }}>Tester</Button>
-        {provider.discovery.mode === 'auto' && <Button size="sm" busy={isSyncing} onClick={() => void syncProvider(provider.id, 'manual')}><Icon name="refresh" size={14} />Synchroniser</Button>}
-        <Button size="sm" variant="ghost" onClick={() => setEditing(true)}><Icon name="edit" size={14} />Modifier</Button>
-        <Button size="sm" variant="ghost" onClick={() => setShowHistory(v => !v)} aria-expanded={showHistory}>Historique</Button>
-        <span className="spacer" />
-        {confirmDelete ? (
-          <>
-            <span className="fine">Supprimer le fournisseur, ses modèles et sa clé ?</span>
-            <Button size="sm" variant="danger" onClick={() => void removeProvider(provider.id)}>Supprimer</Button>
-            <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>Annuler</Button>
-          </>
-        ) : (
-          <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(true)} aria-label={`Supprimer ${provider.name}`}><Icon name="trash" size={14} /></Button>
-        )}
-      </div>
+
       {showHistory && (
         <ol className="history">
           {history.length === 0 && <li>Aucune synchronisation enregistrée.</li>}
@@ -339,6 +372,23 @@ function ProviderCard({ provider }: { provider: StoredProvider }) {
           ))}
         </ol>
       )}
+
+      <footer className="pcard__foot">
+        {confirmDelete ? (
+          <>
+            <span className="pcard__warn">Supprimer ce fournisseur, ses modèles et retirer sa clé du trousseau ?</span>
+            <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>Annuler</Button>
+            <Button size="sm" variant="danger" onClick={() => void removeProvider(provider.id)}>Supprimer</Button>
+          </>
+        ) : (
+          <>
+            <span className="spacer" />
+            {provider.discovery.mode === 'auto' && (
+              <Button size="sm" variant="secondary" busy={isSyncing} onClick={() => void syncProvider(provider.id, 'manual')}><Icon name="refresh" size={14} />Synchroniser</Button>
+            )}
+          </>
+        )}
+      </footer>
       {editing && <EditProviderDialog provider={provider} onClose={() => setEditing(false)} />}
     </article>
   );
@@ -348,20 +398,29 @@ export function ProvidersView() {
   const { providers } = useApp();
   const [adding, setAdding] = useState(false);
   return (
-    <section className="pane glass pane--scroll" aria-label="Fournisseurs">
-      <header className="pane__head">
-        <h1 className="pane__title">Fournisseurs</h1>
-        <span className="spacer" />
-        <Button variant="primary" onClick={() => setAdding(true)}><Icon name="plus" size={16} />Ajouter un fournisseur</Button>
+    <div className="page" aria-labelledby="providers-title">
+      <header className="page__head">
+        <div>
+          <h1 id="providers-title" className="page__title">Fournisseurs</h1>
+          <p className="page__subtitle">Vos clés restent dans le trousseau du système. Les requêtes partent directement de cette machine.</p>
+        </div>
+        <div className="page__actions">
+          <Button variant="primary" onClick={() => setAdding(true)}><Icon name="plus" size={16} />Ajouter un fournisseur</Button>
+        </div>
       </header>
       {providers.length === 0 ? (
-        <Empty title="Aucun fournisseur connecté" action={<Button variant="primary" onClick={() => setAdding(true)}>Ajouter un fournisseur</Button>}>
-          Choisissez un service préconfiguré ou indiquez l’URL de n’importe quelle API compatible. Vos clés restent dans le trousseau du système.
-        </Empty>
+        <div className="page__empty">
+          <EmptyState
+            icon={<PlugZap size={24} strokeWidth={1.6} />}
+            title="Aucun fournisseur connecté"
+            description="Choisissez un service préconfiguré ou indiquez l’URL de n’importe quelle API compatible."
+            action={<Button variant="primary" onClick={() => setAdding(true)}>Ajouter un fournisseur</Button>}
+          />
+        </div>
       ) : (
-        <div className="providers">{providers.map(p => <ProviderCard key={p.id} provider={p} />)}</div>
+        <div className="pcards">{providers.map(p => <ProviderCard key={p.id} provider={p} />)}</div>
       )}
       {adding && <AddProviderDialog onClose={() => setAdding(false)} />}
-    </section>
+    </div>
   );
 }

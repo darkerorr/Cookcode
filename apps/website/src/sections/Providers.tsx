@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { PROVIDER_PRESETS } from '@cookcode/providers';
-import { monogramDataUri } from '@cookcode/model-registry';
+import { getProviderBrand, initialsOf } from '@cookcode/brand';
 import { LogoLoop, OrbitImages, type LogoItem } from '@cookcode/ui-effects';
 
 const PROTOCOL: Record<string, string> = {
@@ -9,14 +9,31 @@ const PROTOCOL: Record<string, string> = {
   gemini: 'API Gemini',
 };
 
+/** Official logo on a light app-icon tile; neutral initials when no official asset may be used. */
+function SiteMark({ presetId, name }: { presetId: string; name: string }) {
+  const logo = getProviderBrand(presetId)?.logo;
+  return logo ? (
+    <span className="sitemark"><img src={logo.onLight} alt="" /></span>
+  ) : (
+    <span className="sitemark sitemark--initials">{initialsOf(name)}</span>
+  );
+}
+
+function orbitImage(presetId: string, name: string): string {
+  const logo = getProviderBrand(presetId)?.logo;
+  if (logo) return logo.onLight;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><text x="48" y="52" text-anchor="middle" dominant-baseline="middle" font-family="Inter Tight, system-ui, sans-serif" font-size="32" font-weight="600" fill="#52525b">${initialsOf(name)}</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
 export function Providers() {
-  const orbit = useMemo(() => PROVIDER_PRESETS.map(p => ({ src: monogramDataUri(p.identity.monogram, p.identity.color), alt: p.name })), []);
+  const orbit = useMemo(() => PROVIDER_PRESETS.map(p => ({ src: orbitImage(p.id, p.name), alt: p.name })), []);
   const loop = useMemo<LogoItem[]>(
     () =>
       PROVIDER_PRESETS.map(p => ({
         node: (
           <span className="flex items-center gap-2.5">
-            <img src={monogramDataUri(p.identity.monogram, p.identity.color)} alt="" width={30} height={30} className="rounded-lg" />
+            <SiteMark presetId={p.id} name={p.name} />
             <span className="text-[17px] font-medium tracking-[-0.02em]">{p.name}</span>
           </span>
         ),
@@ -39,7 +56,7 @@ export function Providers() {
             <p className="mt-6 max-w-[520px] text-[15px] leading-relaxed text-sage">
               Collez une clé, CookCode teste la connexion et liste les modèles auxquels elle donne accès. Pour tout autre service, indiquez son URL : les API compatibles OpenAI, Anthropic et Gemini sont prises en charge, ainsi que les serveurs locaux comme Ollama et LM Studio.
             </p>
-            <p className="mono mt-6 text-[10.5px] text-sage2">Marques générées par CookCode : aucun logo officiel n’est utilisé.</p>
+            <p className="mono mt-6 text-[10.5px] text-sage2">Logos officiels, propriété de leurs détenteurs, affichés pour identifier les intégrations. NVIDIA et Cohere exigent une autorisation écrite : leur nom seul est affiché.</p>
           </div>
           <div className="text-ink">
             <OrbitImages

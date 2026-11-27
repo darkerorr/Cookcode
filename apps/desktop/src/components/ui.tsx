@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { resolveIdentity } from '@cookcode/model-registry';
+import { BrandMark } from './brand';
 import type { ProviderConfig, Support } from '@cookcode/shared';
 
 export function Button({
@@ -59,13 +59,16 @@ const ICONS = {
   github: <><circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="7" r="2" /><path d="M6 7v10M18 9c0 5-6 3-12 8" /></>,
 } as const;
 
-export function ProviderMark({ provider, modelId, size = 28 }: { provider: Pick<ProviderConfig, 'name' | 'identity'>; modelId?: string; size?: number }) {
-  const id = resolveIdentity(provider, modelId);
-  if (id.image) return <img className="mark" src={id.image} alt="" width={size} height={size} />;
+/** Provider (or model lab) identity, backed by the official brand registry. */
+export function ProviderMark({ provider, modelId, size = 28 }: { provider: Pick<ProviderConfig, 'name' | 'identity' | 'presetId'>; modelId?: string; size?: number }) {
   return (
-    <span className="mark" style={{ width: size, height: size, ['--mark' as string]: id.color, fontSize: size * 0.4 }} title={id.label} aria-hidden="true">
-      {id.monogram}
-    </span>
+    <BrandMark
+      presetId={provider.presetId}
+      name={provider.name}
+      size={size}
+      {...(modelId && { modelId })}
+      {...(provider.identity.customImage && { customImage: provider.identity.customImage })}
+    />
   );
 }
 

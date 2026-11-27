@@ -87,6 +87,15 @@ export interface UsageSummary {
   avgLatencyMs?: number;
 }
 
+export interface ProviderUsage {
+  providerId?: string;
+  providerName: string;
+  requests: number;
+  errors: number;
+  avgLatencyMs?: number;
+  lastUsedAt: string;
+}
+
 export class UsageRepository {
   constructor(private readonly db: SqlExecutor) {}
 
@@ -100,6 +109,29 @@ export class UsageRepository {
         u.createdAt ?? new Date().toISOString(),
       ],
     );
+  }
+
+  /** Requests per provider, most used first. Computed locally from recorded requests. */
+  async byProvider(sinceIso?: string): Promise<ProviderUsage[]> {
+    const rows = await this.db.select<Record<string, unknown>>(
+      `SELECT provider_id, provider_name, COUNT(*) AS requests, SUM(status = 'error') AS errors,
+              AVG(CASE WHEN status = 'success' THEN latency_ms END) AS avg_latency, MAX(created_at) AS last_used
+       FROM usage_events ${sinceIso ? 'WHERE created_at >= ?' : ''}
+       GROUP BY provider_id, provider_name ORDER BY requests DESC, last_used DESC`,
+      sinceIso ? [sinceIso] : [],
+    );
+    return rows.map(r => {
+      const providerId = optStr(r.provider_id);
+      const avg = optNum(r.avg_latency);
+      return {
+        providerName: String(r.provider_name),
+        requests: Number(r.requests),
+        errors: Number(r.errors ?? 0),
+        lastUsedAt: String(r.last_used),
+        ...(providerId && { providerId }),
+        ...(avg !== undefined && { avgLatencyMs: Math.round(avg) }),
+      };
+    });
   }
 
   async summary(sinceIso?: string): Promise<UsageSummary> {

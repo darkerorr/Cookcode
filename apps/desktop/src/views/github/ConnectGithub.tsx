@@ -38,9 +38,12 @@ export function ConnectGithub() {
   };
 
   return (
-    <section className="pane glass pane--scroll" aria-labelledby="gh-connect-title">
-      <header className="pane__head">
-        <h1 className="pane__title" id="gh-connect-title">GitHub</h1>
+    <div className="page" aria-labelledby="gh-connect-title">
+      <header className="page__head">
+        <div>
+          <h1 className="page__title" id="gh-connect-title">GitHub</h1>
+          <p className="page__subtitle">Explorez vos dépôts, commits, pull requests et issues avec un accès en lecture seule.</p>
+        </div>
       </header>
       <div className="ghconnect">
         <div className="ghconnect__intro">
@@ -88,6 +91,6 @@ export function ConnectGithub() {
 
         <p className="fine row"><ShieldCheck size={14} aria-hidden="true" />Les contenus venant de GitHub sont affichés comme du texte : CookCode n’exécute jamais de code issu d’un dépôt.</p>
       </div>
-    </section>
+    </div>
   );
 }
