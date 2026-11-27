@@ -1,0 +1,27 @@
+{
+  "name": "cookcode",
+  "private": true,
+  "version": "0.1.0",
+  "description": "CookCode — desktop multi-provider AI workspace",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @cookcode/desktop dev",
+    "dev:desktop": "pnpm --filter @cookcode/desktop tauri dev",
+    "dev:website": "pnpm --filter @cookcode/website dev",
+    "build": "pnpm -r --if-present build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "pnpm typecheck && pnpm test"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

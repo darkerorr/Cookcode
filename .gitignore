@@ -1,0 +1,17 @@
+node_modules/
+dist/
+target/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+coverage/
+.vercel/
+apps/desktop/src-tauri/gen/schemas/
+*.db
+*.db-shm
+*.db-wal
+# Tauri updater signing keys must never be committed
+*.key
+*.key.pub
