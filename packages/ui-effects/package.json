@@ -1,0 +1,11 @@
+{
+  "name": "@cookcode/ui-effects",
+  "version": "0.1.0",
+  "private": true,
+  "description": "React Bits components used by CookCode (MIT + Commons Clause — not for redistribution on their own, see LICENSE-REACT-BITS.md)",
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc -p tsconfig.json" },
+  "peerDependencies": { "react": ">=18" },
+  "devDependencies": { "@types/react": "^19.2.0", "react": "^19.3.1" }
+}

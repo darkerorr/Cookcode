@@ -3,7 +3,6 @@
   "private": true,
   "version": "0.1.0",
   "description": "CookCode — desktop multi-provider AI workspace",
-  "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@12.23.0",
   "engines": {
