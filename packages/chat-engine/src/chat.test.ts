@@ -132,6 +132,12 @@ describe('ChatService', () => {
       ['Groq', 'llama-y', 'error'],
     ]);
     expect(results[1]!.error!.kind).toBe('rate_limit');
+    const usage = await db.executor.select<{ kind: string; status: string; error_kind: string | null }>('SELECT kind, status, error_kind FROM usage_events ORDER BY id');
+    expect(usage).toEqual([
+      expect.objectContaining({ kind: 'compare' }),
+      expect.objectContaining({ kind: 'compare' }),
+    ]);
+    expect(usage.map(u => u.status).sort()).toEqual(['error', 'success']);
     expect(results[0]!.compareGroup).toBe(results[1]!.compareGroup);
   });
 

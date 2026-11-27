@@ -41,7 +41,8 @@ describe('migrations', () => {
   it('applies once and is idempotent', async () => {
     expect(await migrate(exec)).toEqual([]);
     const rows = await exec.select<{ version: number }>('SELECT version FROM schema_migrations');
-    expect(rows.map(r => r.version)).toEqual([SCHEMA_VERSION]);
+    expect(rows.map(r => r.version)).toEqual(MIGRATIONS.map(m => m.version));
+    expect(rows.at(-1)!.version).toBe(SCHEMA_VERSION);
   });
   it('refuses a database from a newer app version', async () => {
     await exec.execute("INSERT INTO schema_migrations VALUES (999, 'future', 'x')");

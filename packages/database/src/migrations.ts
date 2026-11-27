@@ -154,6 +154,106 @@ CREATE TABLE user_settings (
 );
 `,
   },
+  {
+    version: 2,
+    name: 'workspaces_github_activity',
+    sql: /* sql */ `
+CREATE TABLE workspaces (
+  id          TEXT PRIMARY KEY,
+  name        TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+  description TEXT,
+  color       TEXT,
+  sort_order  INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+INSERT INTO workspaces (id, name, sort_order, created_at, updated_at)
+VALUES ('ws_default', 'Personnel', 0, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+
+CREATE TABLE projects (
+  id           TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+  name         TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
+  description  TEXT,
+  color        TEXT,
+  status       TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'archived')),
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL,
+  UNIQUE (workspace_id, name)
+);
+
+CREATE TABLE project_repositories (
+  project_id     TEXT NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+  repo_full_name TEXT NOT NULL CHECK (repo_full_name LIKE '%_/_%'),
+  added_at       TEXT NOT NULL,
+  PRIMARY KEY (project_id, repo_full_name)
+);
+
+-- Existing conversations belong to the default workspace.
+ALTER TABLE conversations ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'ws_default';
+ALTER TABLE conversations ADD COLUMN project_id TEXT REFERENCES projects (id) ON DELETE SET NULL;
+CREATE INDEX idx_conversations_workspace ON conversations (workspace_id, pinned DESC, updated_at DESC);
+-- SQLite cannot add a foreign key to an existing table: deleting a workspace removes its conversations here.
+CREATE TRIGGER trg_workspace_delete_conversations AFTER DELETE ON workspaces
+BEGIN
+  DELETE FROM conversations WHERE workspace_id = OLD.id;
+END;
+
+-- The token itself lives in the OS keychain; only a reference is stored.
+CREATE TABLE github_accounts (
+  id               TEXT PRIMARY KEY,
+  github_user_id   INTEGER NOT NULL UNIQUE,
+  login            TEXT NOT NULL,
+  name             TEXT,
+  avatar_url       TEXT,
+  html_url         TEXT,
+  api_base_url     TEXT NOT NULL DEFAULT 'https://api.github.com' CHECK (api_base_url LIKE 'https://%'),
+  secret_ref       TEXT NOT NULL,
+  token_kind       TEXT NOT NULL DEFAULT 'personal' CHECK (token_kind IN ('personal', 'fine-grained', 'oauth')),
+  scopes           TEXT,
+  connected_at     TEXT NOT NULL,
+  last_verified_at TEXT NOT NULL
+);
+
+CREATE TABLE repository_favorites (
+  account_id TEXT NOT NULL REFERENCES github_accounts (id) ON DELETE CASCADE,
+  full_name  TEXT NOT NULL CHECK (full_name LIKE '%_/_%'),
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (account_id, full_name)
+);
+
+CREATE TABLE activity_events (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id TEXT REFERENCES workspaces (id) ON DELETE CASCADE,
+  source       TEXT NOT NULL CHECK (source IN ('local', 'github', 'ai', 'provider')),
+  kind         TEXT NOT NULL,
+  title        TEXT NOT NULL,
+  detail       TEXT,
+  ref_type     TEXT,
+  ref_id       TEXT,
+  created_at   TEXT NOT NULL
+);
+CREATE INDEX idx_activity_created ON activity_events (created_at DESC);
+
+-- One row per AI request. Tokens are only stored when the provider reported them.
+CREATE TABLE usage_events (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  provider_id   TEXT,
+  provider_name TEXT NOT NULL,
+  model_id      TEXT NOT NULL,
+  kind          TEXT NOT NULL CHECK (kind IN ('chat', 'compare')),
+  status        TEXT NOT NULL CHECK (status IN ('success', 'error', 'cancelled')),
+  error_kind    TEXT,
+  latency_ms    INTEGER NOT NULL CHECK (latency_ms >= 0),
+  first_token_ms INTEGER CHECK (first_token_ms IS NULL OR first_token_ms >= 0),
+  input_tokens  INTEGER CHECK (input_tokens IS NULL OR input_tokens >= 0),
+  output_tokens INTEGER CHECK (output_tokens IS NULL OR output_tokens >= 0),
+  created_at    TEXT NOT NULL
+);
+CREATE INDEX idx_usage_created ON usage_events (created_at DESC);
+CREATE INDEX idx_usage_provider ON usage_events (provider_id, created_at DESC);
+`,
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
@@ -164,8 +264,18 @@ const BOOTSTRAP = `CREATE TABLE IF NOT EXISTS schema_migrations (
   applied_at TEXT NOT NULL
 );`;
 
-/** Applies pending migrations, each one atomically with its bookkeeping row. */
-export async function migrate(db: SqlExecutor, migrations: readonly Migration[] = MIGRATIONS): Promise<number[]> {
+/** One migration run at a time per database: concurrent callers wait, then re-read what is applied. */
+const locks = new WeakMap<SqlExecutor, Promise<unknown>>();
+
+/** Applies pending migrations, each one atomically with its bookkeeping row. Safe to call concurrently. */
+export function migrate(db: SqlExecutor, migrations: readonly Migration[] = MIGRATIONS): Promise<number[]> {
+  const previous = locks.get(db) ?? Promise.resolve();
+  const run = previous.catch(() => undefined).then(() => migrateNow(db, migrations));
+  locks.set(db, run);
+  return run;
+}
+
+async function migrateNow(db: SqlExecutor, migrations: readonly Migration[]): Promise<number[]> {
   await db.script(BOOTSTRAP);
   const rows = await db.select<{ version: number }>('SELECT version FROM schema_migrations ORDER BY version');
   const applied = new Set(rows.map(r => Number(r.version)));

@@ -4,6 +4,8 @@ import { bool, optStr, parseJson, toJson } from '../json';
 
 export interface Conversation {
   id: string;
+  workspaceId: string;
+  projectId?: string;
   title: string;
   mode: 'chat' | 'compare';
   systemPrompt?: string;
@@ -42,8 +44,11 @@ function convFromRow(r: Row): Conversation {
   const systemPrompt = optStr(r.system_prompt);
   const defaultProviderId = optStr(r.default_provider_id);
   const defaultModelId = optStr(r.default_model_id);
+  const projectId = optStr(r.project_id);
   return {
     id: String(r.id),
+    workspaceId: String(r.workspace_id ?? 'ws_default'),
+    ...(projectId && { projectId }),
     title: String(r.title),
     mode: r.mode === 'compare' ? 'compare' : 'chat',
     params: parseJson(r.params, {}),
@@ -89,16 +94,20 @@ function msgFromRow(r: Row): StoredMessage {
 export class ConversationRepository {
   constructor(private readonly db: SqlExecutor) {}
 
-  async list(search?: string): Promise<Conversation[]> {
+  /** Conversations of one workspace, optionally filtered by title/content search and project. */
+  async list(search?: string, opts: { workspaceId?: string; projectId?: string } = {}): Promise<Conversation[]> {
     const q = search?.trim();
-    const rows = q
-      ? await this.db.select<Row>(
-          `SELECT * FROM conversations WHERE title LIKE ? ESCAPE '\\' OR id IN (
-             SELECT conversation_id FROM messages WHERE content LIKE ? ESCAPE '\\')
-           ORDER BY pinned DESC, updated_at DESC`,
-          [likePattern(q), likePattern(q)],
-        )
-      : await this.db.select<Row>('SELECT * FROM conversations ORDER BY pinned DESC, updated_at DESC');
+    const where = ['workspace_id = ?'];
+    const params: string[] = [opts.workspaceId ?? 'ws_default'];
+    if (opts.projectId) {
+      where.push('project_id = ?');
+      params.push(opts.projectId);
+    }
+    if (q) {
+      where.push(`(title LIKE ? ESCAPE '\\' OR id IN (SELECT conversation_id FROM messages WHERE content LIKE ? ESCAPE '\\'))`);
+      params.push(likePattern(q), likePattern(q));
+    }
+    const rows = await this.db.select<Row>(`SELECT * FROM conversations WHERE ${where.join(' AND ')} ORDER BY pinned DESC, updated_at DESC`, params);
     return rows.map(convFromRow);
   }
 
@@ -111,6 +120,8 @@ export class ConversationRepository {
     const now = new Date().toISOString();
     const conv: Conversation = {
       id: createId('cnv'),
+      workspaceId: input.workspaceId ?? 'ws_default',
+      ...(input.projectId && { projectId: input.projectId }),
       title: input.title?.trim() || 'Nouvelle conversation',
       mode: input.mode ?? 'chat',
       params: input.params ?? {},
@@ -122,15 +133,15 @@ export class ConversationRepository {
       ...(input.defaultModelId && { defaultModelId: input.defaultModelId }),
     };
     await this.db.execute(
-      `INSERT INTO conversations (id, title, mode, system_prompt, default_provider_id, default_model_id, params, pinned, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [conv.id, conv.title, conv.mode, conv.systemPrompt ?? null, conv.defaultProviderId ?? null, conv.defaultModelId ?? null,
+      `INSERT INTO conversations (id, workspace_id, project_id, title, mode, system_prompt, default_provider_id, default_model_id, params, pinned, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [conv.id, conv.workspaceId, conv.projectId ?? null, conv.title, conv.mode, conv.systemPrompt ?? null, conv.defaultProviderId ?? null, conv.defaultModelId ?? null,
         toJson(conv.params), conv.pinned ? 1 : 0, now, now],
     );
     return conv;
   }
 
-  async update(id: string, patch: Partial<Pick<Conversation, 'title' | 'systemPrompt' | 'defaultProviderId' | 'defaultModelId' | 'params' | 'pinned'>>): Promise<void> {
+  async update(id: string, patch: Partial<Pick<Conversation, 'title' | 'systemPrompt' | 'defaultProviderId' | 'defaultModelId' | 'params' | 'pinned' | 'projectId'>>): Promise<void> {
     const sets: string[] = [];
     const params: Array<string | number | null> = [];
     const add = (col: string, value: string | number | null) => {
@@ -143,6 +154,7 @@ export class ConversationRepository {
     if (patch.defaultModelId !== undefined) add('default_model_id', patch.defaultModelId || null);
     if (patch.params !== undefined) add('params', toJson(patch.params));
     if (patch.pinned !== undefined) add('pinned', patch.pinned ? 1 : 0);
+    if (patch.projectId !== undefined) add('project_id', patch.projectId || null);
     add('updated_at', new Date().toISOString());
     await this.db.execute(`UPDATE conversations SET ${sets.join(', ')} WHERE id = ?`, [...params, id]);
   }

@@ -126,7 +126,7 @@ export class ChatService {
     }
     return Promise.all(
       placeholders.map((ph, i) =>
-        this.stream(ph, targets[i]!, prompt, conv?.systemPrompt, conv?.params ?? {}, this.compareTimeoutMs),
+        this.stream(ph, targets[i]!, prompt, conv?.systemPrompt, conv?.params ?? {}, this.compareTimeoutMs, 'compare'),
       ),
     );
   }
@@ -182,7 +182,11 @@ export class ChatService {
     systemPrompt: string | undefined,
     params: GenerationParams,
     timeoutMs?: number,
+    kind: 'chat' | 'compare' = 'chat',
   ): Promise<StoredMessage> {
+    const startedAt = performance.now();
+    let firstTokenMs: number | undefined;
+    let errorKind: string | undefined;
     const controller = new AbortController();
     this.controllers.set(placeholder.id, controller);
     let timedOut = false;
@@ -221,6 +225,7 @@ export class ChatService {
         else if (ev.type === 'reasoning') live.reasoning = (live.reasoning ?? '') + ev.text;
         else if (ev.type === 'usage') usage = { ...usage, ...ev.usage };
         else if (ev.type === 'done') finish = ev.finishReason;
+        if ((ev.type === 'text' || ev.type === 'reasoning') && firstTokenMs === undefined) firstTokenMs = performance.now() - startedAt;
         if (ev.type === 'text' || ev.type === 'reasoning') {
           this.emit({ type: 'message', message: { ...live } });
           await persist();
@@ -240,6 +245,7 @@ export class ChatService {
       let error = normalizeUnknownError(err);
       if (timedOut) error = new ProviderError({ kind: 'timeout', message: `Pas de réponse complète après ${Math.round((timeoutMs ?? 0) / 1000)} s.` });
       const cancelled = error.kind === 'cancelled';
+      errorKind = error.kind;
       live.status = cancelled ? 'cancelled' : 'error';
       if (!cancelled) live.error = { kind: error.kind, message: error.message };
       live.finishReason = cancelled ? 'cancelled' : 'error';
@@ -257,6 +263,21 @@ export class ChatService {
       if (timer) clearTimeout(timer);
       this.controllers.delete(placeholder.id);
     }
+    // Local usage journal: measured latency, token counts only when the provider reported them.
+    await this.db.usage
+      .record({
+        providerId: target.provider.id,
+        providerName: target.provider.name,
+        modelId: target.modelId,
+        kind,
+        status: live.status === 'complete' ? 'success' : live.status === 'cancelled' ? 'cancelled' : 'error',
+        latencyMs: performance.now() - startedAt,
+        ...(firstTokenMs !== undefined && { firstTokenMs }),
+        ...(errorKind && { errorKind }),
+        ...(usage?.inputTokens !== undefined && { inputTokens: usage.inputTokens }),
+        ...(usage?.outputTokens !== undefined && { outputTokens: usage.outputTokens }),
+      })
+      .catch(() => undefined);
     live.updatedAt = new Date().toISOString();
     this.emit({ type: 'message', message: { ...live } });
     return live;
