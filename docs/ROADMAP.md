@@ -1,27 +1,20 @@
 # Feuille de route
 
-État au 27 novembre 2026. « Fait » signifie implémenté **et** couvert par des tests ou vérifié dans l’application.
+Phases de la directive « écosystème développeur ». « Fait » = implémenté **et** testé ou vérifié dans l’application.
 
-## Phase 1 — Fondations : faite
-Monorepo pnpm, TypeScript strict, types partagés, SQLite + migrations, couche native sécurisée (trousseau, liaisons clé↔URL, transport HTTP), moteur de thèmes.
+| Phase | Contenu | État |
+|---|---|---|
+| 0 — Audit | état du dépôt, licences, architecture | fait (`docs/AUDIT.md`) |
+| 1 — Fondations | monorepo, Tauri, SQLite, trousseau, thèmes, navigation, tests | fait |
+| 2 — AI Studio | fournisseurs, découverte, catalogue, conversations, streaming, comparaison | fait ; reste export des conversations, organisation par projet, pièces jointes (#5), validation réelle par fournisseur (#3) |
+| 3 — GitHub Center | connexion, dépôts, commits, branches, PR, issues, releases, contributeurs, Actions | **en cours** : implémenté et testé (client + interface + erreur 401 réelle) ; reste validation avec un vrai jeton, recherche GitHub globale, statistiques de contribution |
+| 4 — AI Code Intelligence | analyse de commits/PR, recommandations, provenance | non commencé |
+| 5 — Project Hub, Team Hub | espaces, projets, tâches, contributeurs | schéma et dépôts faits ; interfaces non commencées |
+| 6 — Analytics, Activity | statistiques, journal | journaux alimentés (usage IA, activité) ; interfaces non commencées |
+| 7 — Customization Studio | thèmes, personnalisation | fait en grande partie (vue Apparence) ; reste organisation des panneaux et barre latérale |
+| 8 — Site web | landing, docs, téléchargements, Vercel | fait ; reste déploiement (#1), changelog, guides GitHub/fournisseurs |
+| 9 — Stabilisation | audit, tests UI (#4), releases signées (#2) | CI en place (bloquée par la facturation du compte GitHub) |
 
-## Phase 2 — Fournisseurs : faite
-Interface d’adaptateur, protocoles OpenAI-compatible / Anthropic / Gemini, 16 préréglages, fournisseurs personnalisés, découverte et normalisation, synchronisation manuelle et automatique (24 h), historique, catalogue.
-
-## Phase 3 — Application : faite, à éprouver
-Navigation, conversations (streaming, arrêt, régénération, édition, paramètres, recherche, épinglage), gestion des fournisseurs et modèles, comparaison multi-modèles.
-*Reste à faire* : essais réels avec chaque fournisseur (nécessite des clés), tests d’interface automatisés.
-
-## Phase 4 — Design avancé : en grande partie faite
-11 thèmes + personnalisés, réglages fins, DepthText / OrbitImages / ElectricBorder intégrés.
-*Reste* : métadonnées de modèles éditables (alias, notes — table prête), identité visuelle personnalisée par image, logos officiels sous réserve des chartes des fournisseurs.
-
-## Phase 5 — Site vitrine : faite, à déployer
-`apps/website` (React + Vite + Tailwind + Motion), page unique : histoire en défilement épinglé (scrub vidéo image par image, île, vision, découverte, station), fonctionnalités, fournisseurs (OrbitImages + LogoLoop + tableau issu des préréglages), thèmes (aperçus générés par le vrai moteur de thèmes), téléchargements (API GitHub, état vide explicite tant qu’aucune release n’existe), documentation, FAQ, à propos (DepthText). Vérifié en 1440×900 et 390×844.
-*Reste* : déploiement Vercel (compte du propriétaire), audit Lighthouse, hébergement des visuels sur un domaine maîtrisé.
-
-## Phase 6 — Qualité et publication : commencée
-Fait : CI (typecheck, tests TS et Rust, build). À faire : updater signé, workflow de release, tests d’interface (Playwright / WebDriver Tauri), audit d’accessibilité, profilage des animations.
-
-## Ensuite
-Pièces jointes (selon capacités du modèle), adaptateur Cohere natif, appels d’outils, export/import des conversations, raccourcis clavier, recherche plein texte (FTS5).
+## Transverse
+- Internationalisation : extraire les chaînes françaises vers des catalogues.
+- Licence du projet : à choisir par le propriétaire.

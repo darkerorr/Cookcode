@@ -27,6 +27,10 @@ Les thèmes utilisateur sont une base + surcharges validées (`createCustomTheme
 
 Sources copiées à l’identique depuis `cookcode.txt` (test d’intégrité), typées par des `.d.ts`. Tous respectent `prefers-reduced-motion` et suspendent leur boucle hors écran.
 
+## Composants Arc UI
+
+`packages/ui-arc` contient les composants gratuits d’Arc UI (MIT) copiés sans modification, figés par empreinte SHA-256 (`src/sources.sha256`, vérifié par un test). `src/arc-tokens.css` relie leurs variables (`--foreground`, `--surface`, `--space-*`…) aux jetons `--cc-*` : ils suivent donc tous les thèmes. Utilisés aujourd’hui dans le centre GitHub (EmptyState, Badge, Avatar, AvatarGroup, ExpandingSearch, UsageMeter). La prop `status` d’Avatar n’est jamais renseignée (pas de présence réelle).
+
 ## Ajouter un composant
 
 Composant d’application : `apps/desktop/src/components/`, styles via jetons uniquement. Composant React Bits : copier la variante JS + CSS dans `packages/ui-effects/src/<Nom>/`, ajouter un `.d.ts`, l’exporter dans `index.ts`, l’ajouter au test d’intégrité si sa source est versionnée dans le dépôt, et vérifier la licence.

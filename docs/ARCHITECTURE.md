@@ -27,13 +27,16 @@
 └──────────────────────────────────────────────────────────────────┘
 ```
 
+Paquets ajoutés : `@cookcode/github` (client REST GitHub sur le même transport natif ; le jeton est lié à `api.github.com`), `@cookcode/ui-arc` (Arc UI MIT). Voir `docs/AUDIT.md` pour la cartographie complète des modules.
+
 Dépendances entre paquets (aucun cycle) :
 
 ```
 shared ← providers ← model-registry → database → shared
              ↑             ↑
          chat-engine ──────┘ (+ database)
-theme-engine, ui-effects : autonomes
+github → providers, shared
+theme-engine, ui-effects, ui-arc : autonomes
 ```
 
 ## Flux principaux

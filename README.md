@@ -11,6 +11,7 @@ Application de bureau pour connecter, découvrir, comparer et utiliser les modè
 - **Catalogue** : recherche instantanée, filtres (fournisseur, capacités, favoris, texte, disponibilité), tri, fiche détaillée. Les informations absentes restent « non communiquées » : rien n’est deviné.
 - **Conversations** : streaming, arrêt, régénération, modification et renvoi, instructions système, paramètres de génération, Markdown sûr avec coloration syntaxique, historique local avec recherche.
 - **Comparaison** de 2 à 4 modèles en parallèle, avec erreurs et délais indépendants.
+- **Centre GitHub** : connexion par jeton en lecture seule (trousseau), dépôts avec filtre et favoris, commits avec fichiers et diffs, pull requests, issues, branches, releases, contributeurs, GitHub Actions, quota d’API réel.
 - **11 thèmes** (Liquid Glass, Frosted Glass, VisionOS, AMOLED, Minimal Dark/Light, Aurora, Cyberpunk, Neon, Crystal, Obsidian) + thèmes personnalisés, réglages de transparence, flou, arrondis, densité, taille du texte et animations.
 
 ## Sécurité en bref
@@ -40,7 +41,9 @@ packages/model-registry  Catalogue, identités visuelles, synchronisation
 packages/database     Schéma SQLite, migrations, dépôts
 packages/chat-engine  Contexte, streaming, annulation, comparaison
 packages/theme-engine Thèmes et préférences d’apparence
+packages/github       Client de l’API GitHub
 packages/ui-effects   Composants React Bits (licence propre, voir ci-dessous)
+packages/ui-arc       Composants Arc UI gratuits (MIT)
 docs/                 Architecture, sécurité, fournisseurs, base, design, dev, releases
 ```
 
@@ -48,3 +51,4 @@ docs/                 Architecture, sécurité, fournisseurs, base, design, dev,
 
 La licence de CookCode n’a pas encore été choisie par le propriétaire du dépôt.
 Les composants de `packages/ui-effects` proviennent de [React Bits](https://reactbits.dev) sous **MIT + Commons Clause** ([texte](packages/ui-effects/LICENSE-REACT-BITS.md)) : ils peuvent être livrés dans CookCode mais ne doivent pas être redistribués ni vendus seuls. OrbitImages a été créé par Dominik Koch.
+Les composants de `packages/ui-arc` proviennent d’[Arc UI](https://uiarc.dev) (MIT, © 2026 Elia Kuratli).

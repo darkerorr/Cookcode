@@ -20,9 +20,22 @@ Fichier : `<app_data_dir>/cookcode.db` (SQLite, WAL, `foreign_keys = ON`). Ouver
 
 Contraintes `CHECK` sur les énumérations, la validité JSON et les URL ; index sur noms de modèles, historique, conversations récentes, groupes de comparaison.
 
+## Version 2
+
+| Table | Contenu |
+|---|---|
+| `workspaces` | espaces isolés ; `ws_default` (« Personnel ») créé par la migration |
+| `projects`, `project_repositories` | projets d’un espace et dépôts GitHub associés |
+| `github_accounts` | compte GitHub connecté ; `secret_ref` seulement |
+| `repository_favorites` | dépôts favoris par compte |
+| `activity_events` | journal local daté, avec source et contexte (5000 derniers) |
+| `usage_events` | une ligne par requête IA : latence mesurée, tokens **seulement** s’ils viennent du fournisseur |
+
+`conversations` reçoit `workspace_id` (défaut `ws_default`) et `project_id`. SQLite ne permettant pas d’ajouter une clé étrangère à une table existante, un déclencheur supprime les conversations d’un espace supprimé.
+
 ## Migrations
 
-`packages/database/src/migrations.ts`. Chaque migration et sa ligne de suivi s’exécutent dans **une seule transaction**. Ne jamais modifier une migration publiée : en ajouter une. Une base issue d’une version plus récente est refusée.
+`packages/database/src/migrations.ts`. Chaque migration et sa ligne de suivi s’exécutent dans **une seule transaction**, et les appels concurrents à `migrate` sont sérialisés (régression observée au démarrage avec le mode strict de React, couverte par un test). Ne jamais modifier une migration publiée : en ajouter une. Une base issue d’une version plus récente est refusée.
 
 ## Tests
 

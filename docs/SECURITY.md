@@ -15,6 +15,14 @@
 | Données corrompues | Réponses validées par gardes de type ; JSON SQLite corrompu → valeur de repli. |
 | Base d’une version plus récente | Refus explicite de rétrograder le schéma. |
 
+## Jeton GitHub
+
+- Saisi une fois, lié à `https://api.github.com` dans le trousseau (même mécanisme que les clés IA), vérifié via `/user` ; en cas d’échec il est retiré du trousseau et rien n’est enregistré (vérifié en conditions réelles).
+- Permissions recommandées : jeton à accès fin, lecture seule (Metadata, Contents, Pull requests, Issues, Actions facultatif).
+- La base ne contient que `secret_ref` ; un test vérifie l’absence de colonne de jeton.
+- Les réponses GitHub sont non fiables : champs validés, URL limitées à github.com, diffs rendus en texte, noms `owner/repo` validés contre l’injection de chemin (`..` refusé).
+- La déconnexion retire le jeton du trousseau ; l’utilisateur est invité à le révoquer sur GitHub.
+
 ## Limites connues
 
 - Un fournisseur **sans clé** (`auth: none`) peut être lié à n’importe quelle URL : une XSS hypothétique pourrait s’en servir comme relais. Le risque est limité par la CSP et le rendu Markdown sûr.
