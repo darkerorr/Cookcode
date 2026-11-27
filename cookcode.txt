@@ -1,0 +1,3835 @@
+ATt avant de lui donner le prompt voici le depot : https://github.com/darkerorr/Cookcode.git
+
+tien voici deja ce que on met pour l'app :
+
+## Integrate the <DepthText /> component from React Bits
+
+You are helping integrate an open-source React component into an existing application.
+
+### Component: DepthText
+### Variant: JavaScript + CSS
+
+
+---
+
+### Usage Example
+```jsx
+import DepthText from './DepthText';
+
+<DepthText
+  text="Elevate"
+  layers={34}
+  depth={2.4}
+  depthColor="#7c3aed"
+  gradientDepth={false}
+  hoverPush={0.5}
+  float={false}
+  tilt={7.5}
+  pointerTracking
+  smoothing={0.14}
+  perspective={900}
+  autoOrbit
+  orbitSpeed={0.35}
+  fontSize="clamp(3rem, 12vw, 7rem)"
+  fontWeight={900}
+  shadow
+  outline={false}
+  intro
+  faceColor=null
+/>
+```
+
+### Props
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| text | string | "Elevate" | The word or short phrase rendered as extruded type. |
+| layers | number | 34 | Number of stacked copies that form the extrusion. Clamped to protect the DOM. |
+| depth | number | 2.4 | Spacing in pixels between each layer of the extrusion. |
+| faceColor | string | "currentColor" | Color of the crisp front face. Follows the surrounding text color by default. |
+| depthColor | string | "#7c3aed" | Tint the extrusion fades into toward the back. |
+| gradientDepth | boolean | false | Paints the extrusion in the depth color right behind the face and fades it out to the background toward the back. |
+| tilt | number | 7.5 | Resting angle and maximum pointer-driven rotation, in degrees. |
+| pointerTracking | boolean | true | Enables smoothed pointer parallax on fine pointer devices. |
+| smoothing | number | 0.14 | Damping amount used to ease rotation toward the pointer target. |
+| perspective | number | 900 | Perspective distance in pixels for the 3D stack. |
+| autoOrbit | boolean | true | Adds a subtle orbit when pointer tracking is unavailable or idle. |
+| orbitSpeed | number | 0.35 | Speed of the fallback orbit in cycles per second. |
+| hoverPush | number | 0 | How far hovering presses the text into the page, from 0 to 1. The extrusion compresses on a spring, pressing pushes a little deeper and releasing bounces back. 0 turns it off. |
+| float | boolean | false | Lets the text bob and sway gently while it is not hovered. |
+| fontSize | string | "clamp(3rem, 12vw, 7rem)" | CSS font-size value for the display word. |
+| fontWeight | number | string | 900 | Font weight used for every layer. |
+| shadow | boolean | true | Casts a soft drop shadow behind the extrusion. |
+| outline | boolean | false | Draws the extrusion as stacked outlines instead of solid layers. |
+| intro | boolean | true | Grows the extrusion out from the flat face on mount. |
+| className | string | "" | Optional class name for the outer wrapper. |
+| style | CSSProperties | {} | Optional inline styles for the outer wrapper. |
+
+### Full Component Source
+```jsx
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import './DepthText.css';
+
+const MAX_LAYERS = 64;
+const INTRO_MS = 1200;
+const PUSH_STIFFNESS = 260;
+const PUSH_DAMPING = 17;
+const PRESS_EXTRA = 0.25;
+const FLOAT_EASE = 0.7;
+
+const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+
+const getLayerColor = (faceColor, depthColor, index, total) => {
+  const progress = total <= 1 ? 1 : index / total;
+  const eased = progress * progress;
+  const faceMix = Math.round((1 - eased) * 72 + 4);
+  return `color-mix(in srgb, color-mix(in srgb, ${faceColor} ${faceMix}%, ${depthColor}) 92%, black)`;
+};
+
+const getFadeColor = (depthColor, index, total, outline) => {
+  const reach = layer => Math.pow(clamp(1 - (layer - 0.5) / total, 0, 1), 1.6);
+  const here = reach(index);
+  const behind = index >= total ? 0 : reach(index + 1);
+  const alpha = outline ? here : behind >= 1 ? 1 : 1 - (1 - here) / (1 - behind);
+  return `color-mix(in srgb, ${depthColor} ${(clamp(alpha, 0, 1) * 100).toFixed(2)}%, transparent)`;
+};
+
+const getTransform = (rotateX, rotateY, lift = 0, roll = 0, sink = 0) =>
+  [
+    lift ? `translateY(${lift.toFixed(2)}px)` : '',
+    roll ? `rotateZ(${roll.toFixed(3)}deg)` : '',
+    `rotateX(${rotateX.toFixed(3)}deg) rotateY(${rotateY.toFixed(3)}deg)`,
+    sink ? `translateZ(${(-sink).toFixed(2)}px)` : ''
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+const DepthText = ({
+  text = 'Elevate',
+  layers = 34,
+  depth = 2.4,
+  faceColor = 'currentColor',
+  depthColor = '#7c3aed',
+  gradientDepth = false,
+  tilt = 7.5,
+  pointerTracking = true,
+  smoothing = 0.14,
+  perspective = 900,
+  autoOrbit = true,
+  orbitSpeed = 0.35,
+  hoverPush = 0,
+  float = false,
+  fontSize = 'clamp(3rem, 12vw, 7rem)',
+  fontWeight = 900,
+  shadow = true,
+  outline = false,
+  intro = true,
+  className = '',
+  style = {}
+}) => {
+  const rootRef = useRef(null);
+  const stageRef = useRef(null);
+  const rotationRef = useRef(null);
+  const motionRef = useRef({ push: 0, velocity: 0, float: 0 });
+  const introRef = useRef(intro ? 0 : 1);
+  const [introDone, setIntroDone] = useState(!intro);
+
+  const safeLayers = clamp(Math.round(Number(layers) || 1), 2, MAX_LAYERS);
+  const safeDepth = clamp(Number(depth) || 0, 0, 12);
+  const safeTilt = clamp(Number(tilt) || 0, 0, 12);
+  const safeSmoothing = clamp(Number(smoothing) || 0.14, 0.02, 0.35);
+  const safePerspective = clamp(Number(perspective) || 900, 300, 2000);
+  const safeOrbitSpeed = clamp(Number(orbitSpeed) || 0, 0, 2);
+  const safePush = clamp(Number(hoverPush) || 0, 0, 1);
+  const extent = safeLayers * safeDepth;
+
+  const baseRotation = useMemo(() => ({ x: -safeTilt * 0.32, y: safeTilt * 0.42 }), [safeTilt]);
+  const [initialTransform] = useState(() => getTransform(baseRotation.x, baseRotation.y));
+
+  const depthLayers = useMemo(
+    () =>
+      Array.from({ length: safeLayers }, (_, layerIndex) => {
+        const index = safeLayers - layerIndex;
+        return {
+          index,
+          color: gradientDepth
+            ? getFadeColor(depthColor, index, safeLayers, outline)
+            : getLayerColor(faceColor, depthColor, index, safeLayers),
+          transform: `translateZ(calc(var(--depth-text-grow, 1) * ${(-index * safeDepth).toFixed(2)}px))`
+        };
+      }),
+    [safeLayers, safeDepth, faceColor, depthColor, gradientDepth, outline]
+  );
+
+  useEffect(() => {
+    const root = rootRef.current;
+    const stage = stageRef.current;
+    if (!root || !stage || typeof window === 'undefined') return undefined;
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    const canTrackPointer = pointerTracking && finePointer && !reducedMotion;
+    const listensToHover = (safePush > 0 || float) && !reducedMotion;
+
+    let frameId = 0;
+    let visible = true;
+    let activePointer = false;
+    let hovered = false;
+    let pressed = false;
+    let lastTime = 0;
+    let size = root.offsetHeight;
+    const startTime = performance.now();
+    const motion = motionRef.current;
+    const current = rotationRef.current || { ...baseRotation };
+    const target = { ...baseRotation };
+    rotationRef.current = current;
+
+    const sinkAmount = () => clamp(motion.push, -0.25, 1);
+
+    const applyTransform = (now = performance.now()) => {
+      const time = (now - startTime) / 1000;
+      const drift = motion.float;
+      stage.style.transform = getTransform(
+        current.x + (drift ? Math.cos(time * 1.19) * 2 * drift : 0),
+        current.y + (drift ? Math.sin(time * 0.86 + 2.1) * 4 * drift : 0),
+        drift ? Math.sin(time * 1.43) * size * 0.045 * drift : 0,
+        drift ? Math.sin(time * 1.03 + 0.8) * 1.6 * drift : 0,
+        sinkAmount() * extent
+      );
+    };
+
+    const applyGrow = () => {
+      const progress = introRef.current;
+      const grow = progress >= 1 ? 1 : 1 - Math.pow(1 - progress, 3);
+      const value = grow * (1 - sinkAmount());
+      stage.style.setProperty('--depth-text-grow', value === 1 ? '1' : value.toFixed(4));
+    };
+
+    if (reducedMotion) {
+      introRef.current = 1;
+      motion.push = 0;
+      motion.velocity = 0;
+      motion.float = 0;
+      applyGrow();
+      setIntroDone(true);
+      current.x = baseRotation.x;
+      current.y = baseRotation.y;
+      applyTransform();
+      return undefined;
+    }
+
+    const stop = () => {
+      if (frameId) cancelAnimationFrame(frameId);
+      frameId = 0;
+    };
+
+    const tick = now => {
+      const delta = lastTime ? Math.min(now - lastTime, 50) : 16;
+      lastTime = now;
+
+      if (introRef.current < 1) {
+        introRef.current = Math.min(1, introRef.current + delta / INTRO_MS);
+        if (introRef.current >= 1) setIntroDone(true);
+      }
+
+      if ((!canTrackPointer || !activePointer) && autoOrbit) {
+        const elapsed = (now - startTime) / 1000;
+        const orbit = elapsed * safeOrbitSpeed * Math.PI * 2;
+        const fallbackAmount = canTrackPointer ? 0.18 : 0.55;
+        target.x = baseRotation.x + Math.sin(orbit) * safeTilt * fallbackAmount;
+        target.y = baseRotation.y + Math.cos(orbit * 0.85) * safeTilt * fallbackAmount;
+      }
+
+      current.x += (target.x - current.x) * safeSmoothing;
+      current.y += (target.y - current.y) * safeSmoothing;
+
+      const pushGoal = safePush > 0 && (hovered || pressed) ? Math.min(1, safePush + (pressed ? PRESS_EXTRA : 0)) : 0;
+      let remaining = delta / 1000;
+      while (remaining > 0) {
+        const step = Math.min(remaining, 1 / 120);
+        motion.velocity += (PUSH_STIFFNESS * (pushGoal - motion.push) - PUSH_DAMPING * motion.velocity) * step;
+        motion.push += motion.velocity * step;
+        remaining -= step;
+      }
+      const springIdle = Math.abs(pushGoal - motion.push) < 0.0005 && Math.abs(motion.velocity) < 0.002;
+      if (springIdle) {
+        motion.push = pushGoal;
+        motion.velocity = 0;
+      }
+
+      const floatGoal = float && !hovered && !pressed ? 1 : 0;
+      motion.float += (floatGoal - motion.float) * (1 - Math.exp(-delta / 1000 / FLOAT_EASE));
+      if (Math.abs(floatGoal - motion.float) < 0.001) motion.float = floatGoal;
+
+      applyGrow();
+      applyTransform(now);
+
+      const settled = Math.abs(target.x - current.x) < 0.001 && Math.abs(target.y - current.y) < 0.001;
+      if (!autoOrbit && !motion.float && settled && springIdle && introRef.current >= 1) {
+        frameId = 0;
+        return;
+      }
+
+      frameId = requestAnimationFrame(tick);
+    };
+
+    const start = () => {
+      if (frameId || !visible) return;
+      lastTime = 0;
+      frameId = requestAnimationFrame(tick);
+    };
+
+    const handlePointerMove = event => {
+      const rect = root.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+
+      activePointer = true;
+      const x = clamp((event.clientX - (rect.left + rect.width / 2)) / (rect.width * 0.8), -1, 1);
+      const y = clamp((event.clientY - (rect.top + rect.height / 2)) / (rect.height * 0.8), -1, 1);
+
+      target.x = baseRotation.x - y * safeTilt;
+      target.y = baseRotation.y + x * safeTilt;
+      start();
+    };
+
+    const handlePointerLeave = () => {
+      activePointer = false;
+      target.x = baseRotation.x;
+      target.y = baseRotation.y;
+      start();
+    };
+
+    const handlePointerOut = event => {
+      if (!event.relatedTarget) handlePointerLeave();
+    };
+
+    const isHoverPointer = event => event.pointerType === 'mouse' || event.pointerType === 'pen';
+
+    const handleEnter = event => {
+      if (!isHoverPointer(event)) return;
+      hovered = true;
+      start();
+    };
+
+    const handleLeave = () => {
+      hovered = false;
+      pressed = false;
+      start();
+    };
+
+    const handleDown = () => {
+      pressed = true;
+      start();
+    };
+
+    const handleUp = event => {
+      pressed = false;
+      if (!isHoverPointer(event)) hovered = false;
+      start();
+    };
+
+    if (canTrackPointer) {
+      window.addEventListener('pointermove', handlePointerMove);
+      window.addEventListener('pointerout', handlePointerOut);
+      window.addEventListener('blur', handlePointerLeave);
+    }
+
+    if (listensToHover) {
+      root.addEventListener('pointerenter', handleEnter);
+      root.addEventListener('pointerleave', handleLeave);
+      root.addEventListener('pointerdown', handleDown);
+      root.addEventListener('pointerup', handleUp);
+      root.addEventListener('pointercancel', handleLeave);
+    }
+
+    const observer =
+      typeof IntersectionObserver === 'undefined'
+        ? null
+        : new IntersectionObserver(([entry]) => {
+            visible = entry.isIntersecting;
+            if (visible) start();
+            else stop();
+          });
+    observer?.observe(root);
+
+    const resizeObserver =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(() => {
+            size = root.offsetHeight;
+          });
+    resizeObserver?.observe(root);
+
+    applyGrow();
+    applyTransform();
+    start();
+
+    return () => {
+      if (canTrackPointer) {
+        window.removeEventListener('pointermove', handlePointerMove);
+        window.removeEventListener('pointerout', handlePointerOut);
+        window.removeEventListener('blur', handlePointerLeave);
+      }
+      if (listensToHover) {
+        root.removeEventListener('pointerenter', handleEnter);
+        root.removeEventListener('pointerleave', handleLeave);
+        root.removeEventListener('pointerdown', handleDown);
+        root.removeEventListener('pointerup', handleUp);
+        root.removeEventListener('pointercancel', handleLeave);
+      }
+      observer?.disconnect();
+      resizeObserver?.disconnect();
+      stop();
+    };
+  }, [autoOrbit, baseRotation, pointerTracking, safeOrbitSpeed, safeSmoothing, safeTilt, safePush, float, extent]);
+
+  const rootStyle = {
+    ...style,
+    '--depth-text-perspective': `${safePerspective}px`,
+    '--depth-text-font-size': fontSize,
+    '--depth-text-font-weight': fontWeight,
+    '--depth-text-face-color': faceColor,
+    '--depth-text-shadow':
+      shadow && !gradientDepth ? `0 0.18em 0.32em color-mix(in srgb, ${depthColor} 24%, rgba(0, 0, 0, 0.42))` : 'none',
+    '--depth-text-face-shadow': shadow ? '0 0.035em 0.07em rgba(0, 0, 0, 0.28)' : 'none'
+  };
+
+  return (
+    <span
+      ref={rootRef}
+      className={`depth-text ${outline ? 'depth-text--outline' : ''} ${className}`.trim()}
+      style={rootStyle}
+    >
+      <span
+        ref={stageRef}
+        className="depth-text__stage"
+        style={{ transform: initialTransform, '--depth-text-grow': introDone ? 1 : 0 }}
+      >
+        {depthLayers.map(layer => (
+          <span
+            aria-hidden="true"
+            className={`depth-text__layer ${layer.index === safeLayers ? 'depth-text__layer--back' : ''}`.trim()}
+            key={layer.index}
+            style={{ color: layer.color, transform: layer.transform }}
+          >
+            {text}
+          </span>
+        ))}
+        <span className="depth-text__face">{text}</span>
+      </span>
+    </span>
+  );
+};
+
+export default DepthText;
+
+```
+
+### Component CSS
+```css
+.depth-text {
+  display: inline-block;
+  perspective: var(--depth-text-perspective);
+  perspective-origin: 50% 48%;
+  isolation: isolate;
+}
+
+.depth-text__stage {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  transform-style: preserve-3d;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+.depth-text__layer,
+.depth-text__face {
+  grid-area: 1 / 1;
+  display: inline-block;
+  font-size: var(--depth-text-font-size);
+  font-weight: var(--depth-text-font-weight);
+  line-height: 0.86;
+  letter-spacing: -0.065em;
+  white-space: nowrap;
+  user-select: none;
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  font-kerning: normal;
+  text-rendering: geometricPrecision;
+}
+
+.depth-text__layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.depth-text__layer--back {
+  text-shadow: var(--depth-text-shadow);
+}
+
+.depth-text--outline .depth-text__layer {
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: max(1px, 0.012em) currentColor;
+}
+
+.depth-text__face {
+  position: relative;
+  z-index: 1;
+  color: var(--depth-text-face-color);
+  text-shadow: var(--depth-text-face-shadow);
+  transform: translateZ(0.6px);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .depth-text {
+    cursor: default;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .depth-text__stage {
+    will-change: auto;
+  }
+}
+
+```
+
+### Integration Instructions
+1. Install any listed dependencies.
+2. Copy the component source into the appropriate directory in the project.
+3. Import the CSS file alongside the component.
+4. Import and render the component using the usage example above as a starting point.
+5. Adjust props as needed for the specific use case — refer to the props table for all available options.
+
+### More from React Bits
+The full library index, including everything reactbits.dev offers, is at https://reactbits.dev/llms.txt — fetch it if this component is not the right fit or the project needs more pieces.
+
+
+sa aussi : 
+
+## Integrate the <ElectricBorder /> component from React Bits
+
+You are helping integrate an open-source React component into an existing application.
+
+### Component: ElectricBorder
+### Variant: JavaScript + CSS
+
+
+---
+
+### Usage Example
+```jsx
+import ElectricBorder from './ElectricBorder';
+
+<ElectricBorder
+  color="#7df9ff"
+  speed={1}
+  chaos={0.5}
+  spread={0.6}
+  strands={3}
+  thickness={1.5}
+  borderRadius={24}
+>
+  <div style={{ width: 300, height: 360, borderRadius: 24 }}>
+    Your content
+  </div>
+</ElectricBorder>
+```
+
+### Props
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| children | ReactNode | - | Content wrapped by the electric border. |
+| color | string | '#7df9ff' | Color of the current. The strands burn whiter at their core. |
+| glowColor | string | - | Color of the glow around the strands. Defaults to color. |
+| speed | number | 1 | How fast the current crackles and moves. |
+| chaos | number | 0.5 | How jagged the strands are, from 0 to 2. |
+| spread | number | 0.6 | How far the strands wander from the edge, from 0 to 2. |
+| thickness | number | 1.5 | Thickness of the strands, in px. |
+| strands | number | 3 | Number of strands running along the edge, from 1 to 6. |
+| glow | number | 0.6 | Strength of the glow around the border. |
+| intensity | number | 0.8 | Overall brightness of the current. |
+| arcs | number | 1 | How often sparks leap off the border. 0 turns them off. |
+| flicker | number | 0.5 | How much the current flickers, from 0 to 1. |
+| borderRadius | number | 24 | Corner radius of the border, in px. Match it to your content. |
+| offset | number | 0 | Moves the border outward from the edge of the content, in px. Negative values move it inward. |
+| active | boolean | true | Powers the border on or off. Turning it on sends the current racing around the edge again. |
+| intro | boolean | true | The current races around the edge from the top when the border mounts. |
+| interactive | boolean | true | The current surges near the cursor and clicks send a jolt around the edge. |
+| cursorRadius | number | 90 | Size of the area around the cursor where the current surges, in px. |
+| theme | 'dark' | 'light' | 'dark' | Glowing light for dark pages, or crisp ink with a white core for light ones. |
+| className | string | '' | Extra class names for the wrapper. |
+| style | CSSProperties | - | Inline styles for the wrapper. |
+
+### Full Component Source
+```jsx
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import './ElectricBorder.css';
+
+const ARCS = 4;
+const PULSES = 3;
+const MARGIN = 64;
+const PIXEL_BUDGET = 3e6;
+const SURGE_SPEED = 560;
+const HALF_PI = Math.PI / 2;
+
+const VERTEX = `#version 300 es
+const vec2 corners[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+void main() {
+  gl_Position = vec4(corners[gl_VertexID], 0.0, 1.0);
+}`;
+
+const FRAGMENT = `#version 300 es
+precision highp float;
+precision highp int;
+
+uniform vec2 uSize;
+uniform float uRatio;
+uniform vec2 uCenter;
+uniform vec2 uHalf;
+uniform float uRadius;
+uniform vec3 uParam;
+uniform float uPerimeter;
+uniform vec4 uCells;
+uniform vec2 uSoft;
+uniform float uTime;
+uniform float uPower;
+uniform float uReveal;
+uniform vec3 uHover;
+uniform float uHoverRadius;
+uniform vec4 uPulses[${PULSES}];
+uniform vec3 uCore;
+uniform vec3 uGlowColor;
+uniform float uIntensity;
+uniform float uGlow;
+uniform float uThickness;
+uniform float uStrands;
+uniform float uChaos;
+uniform float uSpread;
+uniform float uFlicker;
+uniform float uInk;
+uniform vec4 uArcEnds[${ARCS}];
+uniform vec4 uArcShape[${ARCS}];
+
+out vec4 fragColor;
+
+uint scramble(uint x) {
+  x ^= x >> 16u;
+  x *= 0x7feb352du;
+  x ^= x >> 15u;
+  x *= 0x846ca68bu;
+  x ^= x >> 16u;
+  return x;
+}
+
+vec2 slant(uint x, uint y, uint seed) {
+  uint h = scramble(x * 0x8da6b343u + y * 0xd8163841u + seed * 0xcb1ab31fu);
+  return vec2(uvec2(h, h >> 8u) & 255u) / 127.5 - 1.0;
+}
+
+vec2 ring(vec2 p, float period, uint seed) {
+  vec2 i = floor(p);
+  vec2 f = p - i;
+  vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  float du = 30.0 * f.x * f.x * (f.x * (f.x - 2.0) + 1.0);
+  uint x0 = uint(mod(i.x, period));
+  uint x1 = uint(mod(i.x + 1.0, period));
+  uint y0 = uint(i.y + 65536.0);
+  vec2 ga = slant(x0, y0, seed);
+  vec2 gb = slant(x1, y0, seed);
+  vec2 gc = slant(x0, y0 + 1u, seed);
+  vec2 gd = slant(x1, y0 + 1u, seed);
+  float va = dot(ga, f);
+  float vb = dot(gb, f - vec2(1.0, 0.0));
+  float vc = dot(gc, f - vec2(0.0, 1.0));
+  float vd = dot(gd, f - vec2(1.0, 1.0));
+  float k = va - vb - vc + vd;
+  float value = va + u.x * (vb - va) + u.y * (vc - va) + u.x * u.y * k;
+  float gx = ga.x + u.x * (gb.x - ga.x) + u.y * (gc.x - ga.x) + u.x * u.y * (ga.x - gb.x - gc.x + gd.x);
+  return vec2(value, gx + du * (vb - va + u.y * k));
+}
+
+float wobble(float x, uint seed) {
+  return ring(vec2(x, 0.5), 1048576.0, seed).x;
+}
+
+vec2 frameAt(vec2 p) {
+  vec2 inner = max(uHalf - uRadius, 0.0);
+  vec2 q = abs(p) - inner;
+  float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRadius;
+  float quarter = uPerimeter * 0.25;
+  vec2 v = abs(p) - uParam.xy;
+  float t;
+  if (v.x > 0.0 && v.y > 0.0) t = uParam.x + uParam.z * atan(v.x, v.y);
+  else if (v.x > v.y) t = uParam.x + 1.5707963 * uParam.z + uParam.y - abs(p.y);
+  else t = abs(p.x);
+  t = clamp(t, 0.0, quarter);
+  float s = p.x >= 0.0 ? (p.y < 0.0 ? t : 2.0 * quarter - t) : (p.y < 0.0 ? 4.0 * quarter - t : 2.0 * quarter + t);
+  return vec2(s, d);
+}
+
+vec2 glowShape(float line, float spread, float w) {
+  float x = abs(line);
+  float y = abs(spread);
+  return vec2(exp(-x * x / (w * w * 0.5)) + exp(-y / (w * 2.2)) * 0.6, exp(-y / (w * 4.5)) * 0.5);
+}
+
+void addArc(vec2 p, vec4 ends, vec4 info, float t, inout vec3 light, inout float energy, inout float hot) {
+  if (info.y < 0.002) return;
+  vec2 ab = ends.zw - ends.xy;
+  float len = max(length(ab), 1.0);
+  vec2 dir = ab / len;
+  vec2 rel = p - ends.xy;
+  float along = dot(rel, dir);
+  float side = dot(rel, vec2(-dir.y, dir.x));
+  float margin = abs(info.x) + (0.6 + uChaos) * (2.0 + len * 0.08) + uThickness * 12.0 + 10.0;
+  if (along < -margin || along > len + margin || abs(side) > margin) return;
+  float u = clamp(along / len, 0.0, 1.0);
+  float taper = sin(3.14159265 * u);
+  float settle = smoothstep(0.0, 0.15, u) * smoothstep(1.0, 0.85, u);
+  float bendSlope = 3.14159265 / len * cos(3.14159265 * u) * settle;
+  float beyond = max(-along, 0.0) + max(along - len, 0.0);
+  for (int c = 0; c < 2; c++) {
+    uint seed = uint(info.z * 131.0) + uint(c) * 29u + 7u;
+    float jag = 0.0;
+    float jagSlope = 0.0;
+    float wave = max(len * 0.3, 14.0);
+    float weight = (0.6 + uChaos) * (1.5 + len * 0.05) * (c == 0 ? 1.0 : 1.5);
+    for (int o = 0; o < 3; o++) {
+      vec2 n = ring(vec2(along / wave + info.z * 3.0, t * (1.4 + float(o) * 1.1)), 1048576.0, seed + uint(o));
+      jag += n.x * weight;
+      jagSlope += n.y * weight / wave;
+      wave *= 0.42;
+      weight *= 0.4;
+    }
+    float offset = (info.x + jag) * taper;
+    float offsetSlope = (info.x + jag) * bendSlope + jagSlope * taper * settle;
+    float across = (side - offset) / sqrt(1.0 + offsetSlope * offsetSlope);
+    float gap = length(vec2(beyond, across));
+    float w = uThickness * (c == 0 ? 0.9 : 0.6);
+    vec2 g = glowShape(gap, gap, w);
+    float k = info.y * (c == 0 ? 1.0 : 0.45);
+    light += (uCore * g.x + uGlowColor * g.y * uGlow) * k;
+    energy += (g.x + g.y * uGlow) * k;
+    hot += exp(-gap * gap / (w * w * 0.16)) * k * (c == 0 ? 1.0 : 0.0);
+  }
+}
+
+void main() {
+  vec2 p = vec2(gl_FragCoord.x / uRatio, uSize.y - gl_FragCoord.y / uRatio);
+  vec2 frame = frameAt(p - uCenter);
+  float s = frame.x;
+  float d = frame.y;
+  float t = uTime;
+  vec3 light = vec3(0.0);
+  float energy = 0.0;
+  float hot = 0.0;
+
+  float along = min(s, uPerimeter - s);
+  float front = uReveal * (uPerimeter * 0.5 + 80.0);
+  float shown = smoothstep(front, front - 70.0, along) * uPower;
+  float flare = uReveal < 1.0 ? exp(-pow((along - front + 30.0) / 26.0, 2.0)) * uPower : 0.0;
+
+  vec2 toHover = p - uHover.xy;
+  float heat = uHover.z * exp(-dot(toHover, toHover) / (uHoverRadius * uHoverRadius));
+  float surge = 0.0;
+  for (int i = 0; i < ${PULSES}; i++) {
+    vec4 pulse = uPulses[i];
+    if (pulse.z <= 0.0) continue;
+    float gap = abs(s - pulse.x);
+    gap = min(gap, uPerimeter - gap);
+    float wave = (gap - pulse.y * ${SURGE_SPEED}.0) / 46.0;
+    surge += exp(-wave * wave) * pulse.z * exp(-pulse.y * 1.2);
+  }
+  heat = min(heat * 0.7 + surge * 0.8 + flare * 0.6, 1.2);
+  vec2 inset = min(p, uSize - p);
+  float frameFade = smoothstep(0.0, 14.0, min(inset.x, inset.y));
+
+  float edge = abs(d);
+  float inward = d < 0.0 ? exp(d / 14.0) : 1.0;
+  float bloom = (exp(-edge / 3.0) * 0.1 + exp(-edge / 16.0) * 0.05 * inward) * uGlow * (1.0 + heat * 0.6) * shown;
+  light += uGlowColor * bloom;
+  energy += bloom;
+
+  float bendAmp = uSpread * 16.0 * (1.0 + heat * 0.35);
+  float rippleAmp = uSpread * 6.0 * (1.0 + heat * 0.3);
+  float crinkleAmp = uChaos * 4.5 * (1.0 + heat * 0.3);
+  float squeeze = min(1.0, 34.0 / max((bendAmp + rippleAmp) * 1.6 + crinkleAmp, 1e-3));
+  bendAmp *= squeeze;
+  rippleAmp *= squeeze;
+  crinkleAmp *= squeeze;
+  float reach = (bendAmp * 1.9 + rippleAmp + crinkleAmp * 1.6) * 1.3 + uThickness * 14.0 + 8.0;
+  if (edge < reach && shown > 0.0) {
+    float fade = smoothstep(reach, reach * 0.55, edge);
+    float count = min(uStrands + heat * 1.2, 6.0);
+    float slopeScale = 1.0 / uPerimeter;
+    for (int i = 0; i < 6; i++) {
+      float fi = float(i);
+      if (fi >= ceil(count)) break;
+      float present = clamp(count - fi, 0.0, 1.0);
+      uint seed = uint(i) * 7u + 3u;
+      float lead = i == 0 ? 1.0 : 0.0;
+      float range = mix(1.35 + fi * 0.18, 0.7, lead);
+      float x = s * slopeScale;
+      vec2 a = ring(vec2(x * uCells.x, t * 0.7 + fi * 3.1), uCells.x, seed);
+      vec2 b = ring(vec2(x * uCells.y, t * 1.9 + fi * 1.7), uCells.y, seed + 1u);
+      vec2 c = ring(vec2(x * uCells.z, t * 4.6 + fi * 0.9), uCells.z, seed + 2u);
+      vec2 e = ring(vec2(x * uCells.w, t * 6.8), uCells.w, seed + 3u);
+      float offset = (a.x * bendAmp + b.x * rippleAmp) * range + (c.x + e.x * 0.35) * crinkleAmp;
+      float slope =
+        ((a.y * uCells.x * bendAmp + b.y * uCells.y * rippleAmp) * range +
+          (c.y * uCells.z + e.y * 0.35 * uCells.w) * crinkleAmp) *
+        slopeScale;
+      float drift = lead > 0.5 ? 0.0 : wobble(fi * 7.3, seed + 9u) * 2.5 * uSpread;
+      offset += drift;
+      float across = (d - offset) / sqrt(1.0 + slope * slope);
+      float spread = d - a.x * bendAmp * range - drift;
+      float swell = 0.5 + 0.5 * ring(vec2(x * uSoft.y, t * 2.0 + fi * 5.1), uSoft.y, seed + 8u).x;
+      float w = uThickness * mix(0.55, 1.0, lead) * (0.5 + swell);
+      float vis = mix(0.3 + 0.45 * smoothstep(-0.25, 0.2, ring(vec2(x * uSoft.x, t * 0.5 + fi * 3.7), uSoft.x, seed + 5u).x), 1.0, lead);
+      float spark = 1.0 - uFlicker * 0.3 * (0.5 + 0.5 * wobble(t * 13.0 + fi * 2.3, seed + 6u));
+      float weight = max(vis, heat * 0.6) * spark * fade * present * (0.7 + 0.6 * swell);
+      vec2 g = glowShape(across, spread, w) * weight;
+      g.y *= inward;
+      float haze = uGlow * (1.0 + heat * 0.5) * (1.0 - uInk * 0.7);
+      light += uCore * g.x + uGlowColor * g.y * haze;
+      energy += g.x + g.y * haze;
+      hot += exp(-across * across / (w * w * 0.16)) * lead * weight;
+    }
+    light *= shown;
+    energy *= shown;
+    hot *= shown;
+  }
+
+  for (int i = 0; i < ${ARCS}; i++) addArc(p, uArcEnds[i], uArcShape[i], t, light, energy, hot);
+
+  float breath = 1.0 + uFlicker * 0.5 * wobble(t * 4.6 + 7.0, 3u);
+  float gain = uIntensity * breath * (1.0 + heat * 0.25) * 1.4;
+  light *= frameFade;
+  energy *= frameFade;
+  hot *= frameFade;
+  float alpha = 1.0 - exp(-energy * gain);
+  vec3 color = mix(1.0 - exp(-light * gain), alpha * light / max(energy, 1e-4), uInk);
+  color = mix(color, vec3(alpha), clamp(hot, 0.0, 1.0) * uInk * 0.85);
+  float grain = (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+  alpha = clamp(alpha + grain, 0.0, 1.0);
+  fragColor = vec4(clamp(color + grain, 0.0, alpha), alpha);
+}`;
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+const parseColor = value => {
+  const text = String(value || '').trim();
+  const hex = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text);
+  if (hex) {
+    const full = hex[1].length === 3 ? hex[1].replace(/./g, digit => digit + digit) : hex[1];
+    return [0, 2, 4].map(index => parseInt(full.slice(index, index + 2), 16) / 255);
+  }
+  const rgb = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(text);
+  if (rgb) return [rgb[1], rgb[2], rgb[3]].map(channel => clamp(parseFloat(channel) / 255, 0, 1));
+  if (typeof document !== 'undefined') {
+    const context = document.createElement('canvas').getContext('2d');
+    if (context) {
+      context.fillStyle = '#000000';
+      context.fillStyle = text;
+      const normal = String(context.fillStyle);
+      if (normal !== '#000000' || /^(#0{3}|#0{6}|black)$/i.test(text)) return parseColor(normal);
+    }
+  }
+  return [0.49, 0.98, 1];
+};
+
+const compile = (gl, type, source) => {
+  const shader = gl.createShader(type);
+  if (!shader) return null;
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    console.error(gl.getShaderInfoLog(shader));
+    gl.deleteShader(shader);
+    return null;
+  }
+  return shader;
+};
+
+const link = gl => {
+  const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
+  const fragment = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT);
+  const program = vertex && fragment ? gl.createProgram() : null;
+  if (!vertex || !fragment || !program) {
+    if (vertex) gl.deleteShader(vertex);
+    if (fragment) gl.deleteShader(fragment);
+    return null;
+  }
+  gl.attachShader(program, vertex);
+  gl.attachShader(program, fragment);
+  gl.linkProgram(program);
+  gl.deleteShader(vertex);
+  gl.deleteShader(fragment);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    console.error(gl.getProgramInfoLog(program));
+    gl.deleteProgram(program);
+    return null;
+  }
+  const uniforms = {};
+  const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS);
+  for (let index = 0; index < count; index++) {
+    const info = gl.getActiveUniform(program, index);
+    if (info) uniforms[info.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(program, info.name);
+  }
+  return { program, uniforms };
+};
+
+const roundBox = (x, y, hx, hy, r) => {
+  const qx = Math.abs(x) - (hx - r);
+  const qy = Math.abs(y) - (hy - r);
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+};
+
+const pathOf = (width, height, radius, offset) => {
+  const hx = Math.max(1, width / 2 + offset);
+  const hy = Math.max(1, height / 2 + offset);
+  const r = clamp(radius + offset, 0, Math.min(hx, hy));
+  const vr = Math.min(r + 48, Math.min(hx, hy));
+  const ax = hx - vr;
+  const ay = hy - vr;
+  const quarter = ax + ay + HALF_PI * vr;
+  return { hx, hy, r, vr, ax, ay, quarter, perimeter: quarter * 4 };
+};
+
+const pointOn = (path, s) => {
+  const { hx, hy, r, vr, ax, ay, quarter, perimeter } = path;
+  const u = ((s % perimeter) + perimeter) % perimeter;
+  const part = Math.min(3, Math.floor(u / quarter));
+  const rest = u - part * quarter;
+  const local = part % 2 ? quarter - rest : rest;
+  let x;
+  let y;
+  if (local <= ax) {
+    x = local;
+    y = -hy;
+  } else if (local <= ax + HALF_PI * vr) {
+    const angle = vr > 0 ? (local - ax) / vr : 0;
+    const dx = Math.sin(angle);
+    const dy = -Math.cos(angle);
+    let low = 0;
+    let high = vr + r + 2;
+    for (let step = 0; step < 18; step++) {
+      const mid = (low + high) / 2;
+      if (roundBox(ax + dx * mid, -ay + dy * mid, hx, hy, r) < 0) low = mid;
+      else high = mid;
+    }
+    x = ax + dx * low;
+    y = -ay + dy * low;
+  } else {
+    x = hx;
+    y = -ay + (local - ax - HALF_PI * vr);
+  }
+  const flipX = part >= 2 ? -1 : 1;
+  const flipY = part === 1 || part === 2 ? -1 : 1;
+  const px = x * flipX;
+  const py = y * flipY;
+  const nx = roundBox(px + 0.5, py, hx, hy, r) - roundBox(px - 0.5, py, hx, hy, r);
+  const ny = roundBox(px, py + 0.5, hx, hy, r) - roundBox(px, py - 0.5, hx, hy, r);
+  const length = Math.hypot(nx, ny) || 1;
+  return { x: px, y: py, nx: nx / length, ny: ny / length };
+};
+
+const nearestOn = (path, x, y) => {
+  const { ax, ay, vr, quarter } = path;
+  const qx = Math.abs(x) - ax;
+  const qy = Math.abs(y) - ay;
+  let t;
+  if (qx > 0 && qy > 0) t = ax + vr * Math.atan2(qx, qy);
+  else if (qx > qy) t = ax + HALF_PI * vr + ay - Math.abs(y);
+  else t = Math.abs(x);
+  t = clamp(t, 0, quarter);
+  if (x >= 0) return y < 0 ? t : 2 * quarter - t;
+  return y < 0 ? 4 * quarter - t : 2 * quarter + t;
+};
+
+const ElectricBorder = ({
+  children,
+  color = '#7df9ff',
+  glowColor,
+  speed = 1,
+  chaos = 0.5,
+  spread = 0.6,
+  thickness = 1.5,
+  strands = 3,
+  glow = 0.6,
+  intensity = 0.8,
+  arcs = 1,
+  flicker = 0.5,
+  borderRadius = 24,
+  offset = 0,
+  active = true,
+  intro = true,
+  interactive = true,
+  cursorRadius = 90,
+  theme = 'dark',
+  className = '',
+  style
+}) => {
+  const containerRef = useRef(null);
+  const canvasRef = useRef(null);
+  const wakeRef = useRef(null);
+  const [generation, setGeneration] = useState(0);
+
+  const base = parseColor(color);
+  const settings = {
+    core: base.map(channel => channel + (1 - channel) * 0.55),
+    glowColor: glowColor ? parseColor(glowColor) : base,
+    speed: Math.max(0, speed),
+    chaos: clamp(chaos, 0, 2),
+    spread: clamp(spread, 0, 2),
+    thickness: Math.max(0.25, thickness),
+    strands: clamp(Math.round(strands), 1, 6),
+    glow: clamp(glow, 0, 3),
+    intensity: Math.max(0, intensity),
+    arcs: Math.max(0, arcs),
+    flicker: clamp(flicker, 0, 1),
+    borderRadius: Math.max(0, borderRadius),
+    offset,
+    active,
+    intro,
+    interactive,
+    cursorRadius: Math.max(1, cursorRadius),
+    light: theme === 'light'
+  };
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+
+  useEffect(() => {
+    wakeRef.current?.();
+  });
+
+  useEffect(() => {
+    const container = containerRef.current;
+    const canvas = canvasRef.current;
+    if (!container || !canvas) return;
+
+    const gl = canvas.getContext('webgl2', {
+      alpha: true,
+      premultipliedAlpha: true,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      powerPreference: 'default'
+    });
+    const program = gl ? link(gl) : null;
+    if (!gl || !program) return;
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const vao = gl.createVertexArray();
+    const arcEnds = new Float32Array(ARCS * 4);
+    const arcShape = new Float32Array(ARCS * 4);
+    const pulseData = new Float32Array(PULSES * 4);
+    const size = { width: 1, height: 1, ratio: 1 };
+    const pointer = { x: 0, y: 0, over: false, near: false };
+    const hover = { x: 0, y: 0, vx: 0, vy: 0, power: 0 };
+    const sparks = [];
+    const pulses = [];
+    const first = settingsRef.current;
+    let power = first.active && !(first.intro && !reduced && generation === 0) ? 1 : 0;
+    let reveal = power;
+    let wasActive = first.active;
+    let ink = first.light ? 1 : 0;
+    let path = pathOf(1, 1, 0, 0);
+    let time = Math.random() * 100;
+    let raf = 0;
+    let last = 0;
+    let visible = true;
+    let pageVisible = document.visibilityState !== 'hidden';
+    let lost = false;
+
+    let resizePending = false;
+    const applyResize = () => {
+      const s = settingsRef.current;
+      const width = Math.max(1, container.offsetWidth);
+      const height = Math.max(1, container.offsetHeight);
+      const canvasWidth = width + MARGIN * 2;
+      const canvasHeight = height + MARGIN * 2;
+      const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(PIXEL_BUDGET / (canvasWidth * canvasHeight)));
+      const pixelWidth = Math.max(1, Math.round(canvasWidth * ratio));
+      const pixelHeight = Math.max(1, Math.round(canvasHeight * ratio));
+      if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+        canvas.width = pixelWidth;
+        canvas.height = pixelHeight;
+      }
+      canvas.style.width = `${canvasWidth}px`;
+      canvas.style.height = `${canvasHeight}px`;
+      Object.assign(size, { width, height, ratio: pixelWidth / canvasWidth });
+      path = pathOf(width, height, s.borderRadius, s.offset);
+    };
+
+    const resize = () => {
+      resizePending = true;
+      wake();
+    };
+
+    const spawnArc = (now, near) => {
+      const span = Math.min(path.perimeter * 0.3, 60 + Math.random() * 90);
+      const start = near ?? Math.random() * path.perimeter;
+      const from = start - span * (0.2 + Math.random() * 0.6);
+      const to = from + span;
+      const a = pointOn(path, from);
+      const b = pointOn(path, to);
+      const mid = pointOn(path, (from + to) / 2);
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const length = Math.hypot(dx, dy) || 1;
+      const side = (-dy / length) * mid.nx + (dx / length) * mid.ny;
+      const bow = Math.min(MARGIN - 30, length * (0.14 + Math.random() * 0.16) + 5);
+      return {
+        ax: a.x,
+        ay: a.y,
+        bx: b.x,
+        by: b.y,
+        bow: side >= 0 ? bow : -bow,
+        seed: 1 + Math.random() * 60,
+        born: now,
+        life: 0.35 + Math.random() * 0.45
+      };
+    };
+
+    const render = (s, heatPower) => {
+      const u = program.uniforms;
+      const width = size.width + MARGIN * 2;
+      const height = size.height + MARGIN * 2;
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      if (power <= 0.001 && !sparks.length) return;
+      gl.useProgram(program.program);
+      gl.uniform2f(u.uSize, width, height);
+      gl.uniform1f(u.uRatio, size.ratio);
+      gl.uniform2f(u.uCenter, width / 2, height / 2);
+      gl.uniform2f(u.uHalf, path.hx, path.hy);
+      gl.uniform1f(u.uRadius, path.r);
+      gl.uniform3f(u.uParam, path.ax, path.ay, path.vr);
+      gl.uniform1f(u.uPerimeter, path.perimeter);
+      gl.uniform4f(
+        u.uCells,
+        Math.max(1, Math.round(path.perimeter / 75)),
+        Math.max(2, Math.round(path.perimeter / 25)),
+        Math.max(3, Math.round(path.perimeter / 9)),
+        Math.max(4, Math.round(path.perimeter / 4))
+      );
+      gl.uniform2f(
+        u.uSoft,
+        Math.max(1, Math.round(path.perimeter / 150)),
+        Math.max(1, Math.round(path.perimeter / 50))
+      );
+      gl.uniform1f(u.uTime, time);
+      gl.uniform1f(u.uPower, power * power * (3 - 2 * power));
+      gl.uniform1f(u.uReveal, reveal);
+      gl.uniform3f(u.uHover, hover.x + MARGIN, hover.y + MARGIN, heatPower);
+      gl.uniform1f(u.uHoverRadius, s.cursorRadius);
+      gl.uniform4fv(u.uPulses, pulseData);
+      gl.uniform3fv(u.uCore, s.core);
+      gl.uniform3fv(u.uGlowColor, s.glowColor);
+      gl.uniform1f(u.uIntensity, s.intensity);
+      gl.uniform1f(u.uGlow, s.glow);
+      gl.uniform1f(u.uThickness, s.thickness);
+      gl.uniform1f(u.uStrands, s.strands);
+      gl.uniform1f(u.uChaos, s.chaos);
+      gl.uniform1f(u.uSpread, s.spread);
+      gl.uniform1f(u.uFlicker, reduced ? 0 : s.flicker);
+      gl.uniform1f(u.uInk, ink);
+      gl.uniform4fv(u.uArcEnds, arcEnds);
+      gl.uniform4fv(u.uArcShape, arcShape);
+      gl.bindVertexArray(vao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
+
+    const frame = now => {
+      raf = 0;
+      if (resizePending) {
+        resizePending = false;
+        applyResize();
+      }
+      if (lost) return;
+      const s = settingsRef.current;
+      const dt = clamp((now - last) / 1000 || 0, 0, 0.05);
+      last = Math.max(last, now);
+      const motion = reduced ? 0.2 : 1;
+      time += dt * s.speed * motion;
+
+      if (s.active && !wasActive) reveal = 0;
+      wasActive = s.active;
+      power += ((s.active ? 1 : 0) - power) * (1 - Math.exp(-dt / (s.active ? 0.28 : 0.4)));
+      if (s.active) reveal = reduced ? 1 : Math.min(1, reveal + dt / 0.9);
+      ink += ((s.light ? 1 : 0) - ink) * (1 - Math.exp(-dt / 0.25));
+
+      const engaged = s.interactive && pointer.near && s.active;
+      if (engaged && hover.power < 0.01) {
+        hover.x = pointer.x;
+        hover.y = pointer.y;
+        hover.vx = 0;
+        hover.vy = 0;
+      }
+      hover.vx += ((pointer.x - hover.x) * 120 - hover.vx * 19) * dt;
+      hover.vy += ((pointer.y - hover.y) * 120 - hover.vy * 19) * dt;
+      hover.x += hover.vx * dt;
+      hover.y += hover.vy * dt;
+      hover.power += ((engaged ? 1 : 0) - hover.power) * (1 - Math.exp(-dt / (engaged ? 0.3 : 0.55)));
+
+      for (let index = sparks.length - 1; index >= 0; index--) {
+        if (time - sparks[index].born > sparks[index].life) sparks.splice(index, 1);
+      }
+      if (!reduced && s.active && reveal >= 1 && s.arcs > 0 && sparks.length < ARCS) {
+        const chance = dt * s.speed * s.arcs;
+        if (Math.random() < chance * 5 * hover.power) {
+          sparks.push(spawnArc(time, nearestOn(path, hover.x - size.width / 2, hover.y - size.height / 2)));
+        } else if (Math.random() < chance * (0.6 + path.perimeter / 2400)) {
+          sparks.push(spawnArc(time, null));
+        }
+      }
+      const fit = power * power * (3 - 2 * power);
+      for (let index = 0; index < ARCS; index++) {
+        const o = index * 4;
+        const spark = sparks[index];
+        if (!spark) {
+          arcShape[o + 1] = 0;
+          continue;
+        }
+        const k = clamp((time - spark.born) / spark.life, 0, 1);
+        arcEnds[o] = spark.ax + size.width / 2 + MARGIN;
+        arcEnds[o + 1] = spark.ay + size.height / 2 + MARGIN;
+        arcEnds[o + 2] = spark.bx + size.width / 2 + MARGIN;
+        arcEnds[o + 3] = spark.by + size.height / 2 + MARGIN;
+        arcShape[o] = spark.bow;
+        arcShape[o + 1] = Math.sin(Math.PI * k) * fit;
+        arcShape[o + 2] = spark.seed;
+      }
+
+      for (let index = pulses.length - 1; index >= 0; index--) {
+        if (now - pulses[index].born > 2200) pulses.splice(index, 1);
+      }
+      for (let index = 0; index < PULSES; index++) {
+        const o = index * 4;
+        const pulse = pulses[index];
+        if (!pulse) {
+          pulseData[o + 2] = 0;
+          continue;
+        }
+        pulseData[o] = pulse.s;
+        pulseData[o + 1] = (now - pulse.born) / 1000;
+        pulseData[o + 2] = 1;
+      }
+
+      render(s, hover.power * (s.interactive ? 1 : 0));
+
+      const busy = power > 0.002 || s.active || sparks.length > 0;
+      if (busy && visible && pageVisible) raf = requestAnimationFrame(frame);
+    };
+
+    const wake = () => {
+      if (raf || lost || !visible || !pageVisible) return;
+      last = performance.now();
+      raf = requestAnimationFrame(frame);
+    };
+    wakeRef.current = () => {
+      resize();
+      wake();
+    };
+
+    const locate = event => {
+      const rect = container.getBoundingClientRect();
+      pointer.x = event.clientX - rect.left;
+      pointer.y = event.clientY - rect.top;
+      pointer.over = pointer.x >= 0 && pointer.y >= 0 && pointer.x <= rect.width && pointer.y <= rect.height;
+      pointer.near =
+        pointer.x >= -MARGIN / 2 &&
+        pointer.y >= -MARGIN / 2 &&
+        pointer.x <= rect.width + MARGIN / 2 &&
+        pointer.y <= rect.height + MARGIN / 2;
+    };
+
+    const onPointerMove = event => {
+      locate(event);
+      if (pointer.near) wake();
+    };
+
+    const onPointerDown = event => {
+      locate(event);
+      const s = settingsRef.current;
+      if (!pointer.over || !s.interactive || !s.active || reduced) return;
+      const along = nearestOn(path, pointer.x - size.width / 2, pointer.y - size.height / 2);
+      pulses.push({ s: along, born: performance.now() });
+      if (pulses.length > PULSES) pulses.shift();
+      if (sparks.length < ARCS) sparks.push(spawnArc(time, along));
+      wake();
+    };
+
+    const onLeave = () => {
+      pointer.over = false;
+      pointer.near = false;
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
+    document.documentElement.addEventListener('pointerleave', onLeave);
+
+    const onLost = event => {
+      event.preventDefault();
+      lost = true;
+      cancelAnimationFrame(raf);
+      raf = 0;
+    };
+    const onRestored = () => setGeneration(value => value + 1);
+    canvas.addEventListener('webglcontextlost', onLost);
+    canvas.addEventListener('webglcontextrestored', onRestored);
+
+    const resizeObserver = new ResizeObserver(() => {
+      resize();
+      wake();
+    });
+    resizeObserver.observe(container);
+
+    const intersection = new IntersectionObserver(entries => {
+      visible = entries.some(entry => entry.isIntersecting);
+      wake();
+    });
+    intersection.observe(container);
+
+    const onVisibility = () => {
+      pageVisible = document.visibilityState !== 'hidden';
+      wake();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    resize();
+    wake();
+
+    return () => {
+      cancelAnimationFrame(raf);
+      wakeRef.current = null;
+      resizeObserver.disconnect();
+      intersection.disconnect();
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerdown', onPointerDown);
+      document.documentElement.removeEventListener('pointerleave', onLeave);
+      document.removeEventListener('visibilitychange', onVisibility);
+      canvas.removeEventListener('webglcontextlost', onLost);
+      canvas.removeEventListener('webglcontextrestored', onRestored);
+      if (!gl.isContextLost()) {
+        gl.deleteVertexArray(vao);
+        gl.deleteProgram(program.program);
+      }
+    };
+  }, [generation]);
+
+  return (
+    <div
+      ref={containerRef}
+      className={`electric-border${className ? ` ${className}` : ''}`}
+      style={{ borderRadius, ...style }}
+    >
+      {children}
+      <canvas
+        ref={canvasRef}
+        className="electric-border__canvas"
+        style={{ top: -MARGIN, left: -MARGIN }}
+        aria-hidden="true"
+      />
+    </div>
+  );
+};
+
+export default ElectricBorder;
+
+```
+
+### Component CSS
+```css
+.electric-border {
+  position: relative;
+  isolation: isolate;
+}
+
+.electric-border__canvas {
+  position: absolute;
+  z-index: 1;
+  display: block;
+  pointer-events: none;
+}
+
+```
+
+### Integration Instructions
+1. Install any listed dependencies.
+2. Copy the component source into the appropriate directory in the project.
+3. Import the CSS file alongside the component.
+4. Import and render the component using the usage example above as a starting point.
+5. Adjust props as needed for the specific use case — refer to the props table for all available options.
+
+### More from React Bits
+The full library index, including everything reactbits.dev offers, is at https://reactbits.dev/llms.txt — fetch it if this component is not the right fit or the project needs more pieces.
+
+
+
+sa c'est pour l'introductions avec les logo des different ia : 
+
+## Integrate the <OrbitImages /> component from React Bits
+
+You are helping integrate an open-source React component into an existing application.
+
+### Component: OrbitImages
+### Variant: JavaScript + CSS
+
+
+---
+
+### Usage Example
+```jsx
+// Component created by Dominik Koch
+// https://x.com/dominikkoch
+
+import OrbitImages from './OrbitImages'
+
+const images = [
+  "https://picsum.photos/300/300?grayscale&random=1",
+  "https://picsum.photos/300/300?grayscale&random=2",
+  "https://picsum.photos/300/300?grayscale&random=3",
+  "https://picsum.photos/300/300?grayscale&random=4",
+  "https://picsum.photos/300/300?grayscale&random=5",
+  "https://picsum.photos/300/300?grayscale&random=6",
+];
+
+<OrbitImages
+  images={images}
+  shape="ellipse"
+  radiusX={340}
+  radiusY={80}
+  rotation={-8}
+  duration={30}
+  itemSize={90}
+  depth={0.6}
+  showPath
+  centerContent={<h2>Moments</h2>}
+/>
+```
+
+### Props
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| images | Array<string | { src: string; alt?: string }> | [] | Images that travel along the path, as URLs or objects with their own alt text. |
+| altPrefix | string | 'Orbiting image' | Prefix for the alt text of images given as plain URLs. |
+| shape | 'ellipse' | 'circle' | 'square' | 'rectangle' | 'triangle' | 'star' | 'heart' | 'infinity' | 'wave' | 'custom' | 'ellipse' | Shape of the path the images follow. |
+| customPath | string | undefined | Your own SVG path, drawn in a baseWidth by baseWidth space. Used when shape is custom. |
+| baseWidth | number | 1400 | Size of the coordinate space for the radii, the item size and custom paths. |
+| radiusX | number | 700 | Horizontal radius for the ellipse, rectangle, infinity and wave. |
+| radiusY | number | 170 | Vertical radius for the ellipse, rectangle, infinity and wave. |
+| radius | number | 300 | Radius for the circle, square, triangle, star and heart. |
+| starPoints | number | 5 | Number of points on the star. |
+| starInnerRatio | number | 0.5 | Inner radius of the star as a fraction of the outer one. |
+| rotation | number | -8 | Rotation of the whole path in degrees. Images stay upright. |
+| duration | number | 40 | Seconds for one full lap. |
+| itemSize | number | 64 | Size of each image, in the same units as the radii. |
+| direction | 'normal' | 'reverse' | 'normal' | Which way the images travel. |
+| fill | boolean | true | Spreads the images evenly around the whole path. Turn it off to make them follow each other in a train. |
+| depth | number | 0.5 | Sense of depth, from 0 to 1. Images at the back get smaller, dimmer and pass behind the center content, and images at the front grow and pass in front of it. |
+| alignToPath | boolean | false | Turns each image to follow the curve instead of staying upright. |
+| itemRadius | number | string | 12 | Corner radius of the images, in the same units as itemSize, or any CSS length. Half of itemSize makes circles. |
+| shadow | number | 0.3 | Strength of the soft shadow under each image, from 0 to 1. |
+| hoverScale | number | 1.08 | How much an image grows when hovered. |
+| hoverSpeed | number | 0.3 | Speed while the orbit is hovered, as a fraction of the normal speed. 0 pauses it and 1 keeps full speed. |
+| draggable | boolean | true | Lets people drag or swipe sideways to spin the orbit, and fling it. |
+| clickToFront | boolean | true | Clicking an image glides it around to the front. |
+| onItemClick | (index: number, src: string) => void | undefined | Called when an image is clicked. When set, the images become keyboard-focusable buttons. |
+| showPath | boolean | false | Draws the path the images follow. |
+| pathColor | string | 'rgba(128,128,128,0.35)' | Color of the path line. |
+| pathWidth | number | 2 | Width of the path line in pixels. |
+| pathDash | number | 0 | Dash length of the path line in pixels. 0 draws a solid line. |
+| easing | 'linear' | 'easeIn' | 'easeOut' | 'easeInOut' | 'linear' | Easing applied to each lap. |
+| paused | boolean | false | Stops the orbit. Dragging still works. |
+| intro | boolean | true | Images fan out from the front around the path, and the line draws in, when the orbit first comes into view. |
+| centerContent | ReactNode | undefined | Content in the middle of the orbit. With depth, images pass behind and in front of it. |
+| width | number | string | '100%' | Width of the container. The orbit scales to fit. |
+| height | number | string | 'auto' | Height of the container. Auto matches the shape of the orbit, any other value fits the orbit inside. |
+| className | string | '' | Extra class names for the container. |
+
+### Full Component Source
+```jsx
+'use client';
+
+// Component created by Dominik Koch
+// https://x.com/dominikkoch
+
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import './OrbitImages.css';
+
+const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
+const SAMPLES = 720;
+const FRONT_GROW = 0.3;
+const BACK_SHRINK = 0.45;
+const BACK_DIM = 0.55;
+const INTRO_SPREAD = 1.3;
+const INTRO_FADE = 0.45;
+const DRAG_THRESHOLD = 5;
+
+function generateEllipsePath(cx, cy, rx, ry) {
+  return `M ${cx - rx} ${cy} A ${rx} ${ry} 0 1 0 ${cx + rx} ${cy} A ${rx} ${ry} 0 1 0 ${cx - rx} ${cy}`;
+}
+
+function generateCirclePath(cx, cy, r) {
+  return generateEllipsePath(cx, cy, r, r);
+}
+
+function generateSquarePath(cx, cy, size) {
+  const h = size / 2;
+  return `M ${cx - h} ${cy - h} L ${cx + h} ${cy - h} L ${cx + h} ${cy + h} L ${cx - h} ${cy + h} Z`;
+}
+
+function generateRectanglePath(cx, cy, w, h) {
+  const hw = w / 2;
+  const hh = h / 2;
+  return `M ${cx - hw} ${cy - hh} L ${cx + hw} ${cy - hh} L ${cx + hw} ${cy + hh} L ${cx - hw} ${cy + hh} Z`;
+}
+
+function generateTrianglePath(cx, cy, size) {
+  const height = (size * Math.sqrt(3)) / 2;
+  const hs = size / 2;
+  return `M ${cx} ${cy - height / 1.5} L ${cx + hs} ${cy + height / 3} L ${cx - hs} ${cy + height / 3} Z`;
+}
+
+function generateStarPath(cx, cy, outerR, innerR, points) {
+  const step = Math.PI / points;
+  let path = '';
+  for (let i = 0; i < 2 * points; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const angle = i * step - Math.PI / 2;
+    const x = cx + r * Math.cos(angle);
+    const y = cy + r * Math.sin(angle);
+    path += i === 0 ? `M ${x} ${y}` : ` L ${x} ${y}`;
+  }
+  return path + ' Z';
+}
+
+function generateHeartPath(cx, cy, size) {
+  const s = size / 30;
+  return `M ${cx} ${cy + 12 * s} C ${cx - 20 * s} ${cy - 5 * s}, ${cx - 12 * s} ${cy - 18 * s}, ${cx} ${cy - 8 * s} C ${cx + 12 * s} ${cy - 18 * s}, ${cx + 20 * s} ${cy - 5 * s}, ${cx} ${cy + 12 * s}`;
+}
+
+function generateInfinityPath(cx, cy, w, h) {
+  const hw = w / 2;
+  const hh = h / 2;
+  return `M ${cx} ${cy} C ${cx + hw * 0.5} ${cy - hh}, ${cx + hw} ${cy - hh}, ${cx + hw} ${cy} C ${cx + hw} ${cy + hh}, ${cx + hw * 0.5} ${cy + hh}, ${cx} ${cy} C ${cx - hw * 0.5} ${cy + hh}, ${cx - hw} ${cy + hh}, ${cx - hw} ${cy} C ${cx - hw} ${cy - hh}, ${cx - hw * 0.5} ${cy - hh}, ${cx} ${cy}`;
+}
+
+function generateWavePath(cx, cy, w, amplitude, waves) {
+  const pts = [];
+  const segs = waves * 20;
+  const hw = w / 2;
+  for (let i = 0; i <= segs; i++) {
+    const x = cx - hw + (w * i) / segs;
+    const y = cy + Math.sin((i / segs) * waves * 2 * Math.PI) * amplitude;
+    pts.push(i === 0 ? `M ${x} ${y}` : `L ${x} ${y}`);
+  }
+  for (let i = segs; i >= 0; i--) {
+    const x = cx - hw + (w * i) / segs;
+    const y = cy - Math.sin((i / segs) * waves * 2 * Math.PI) * amplitude;
+    pts.push(`L ${x} ${y}`);
+  }
+  return pts.join(' ') + ' Z';
+}
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+const toCssLength = value => (typeof value === 'number' ? `${value}px` : value);
+
+const wrapSigned = value => value - Math.round(value);
+
+const cubicBezier = (x1, y1, x2, y2) => {
+  const sample = (a1, a2, t) => ((1 - 3 * a2 + 3 * a1) * t + (3 * a2 - 6 * a1)) * t * t + 3 * a1 * t;
+  const slope = (a1, a2, t) => 3 * (1 - 3 * a2 + 3 * a1) * t * t + 2 * (3 * a2 - 6 * a1) * t + 3 * a1;
+  return x => {
+    if (x <= 0 || x >= 1) return x;
+    let t = x;
+    for (let i = 0; i < 8; i++) {
+      const s = slope(x1, x2, t);
+      if (Math.abs(s) < 1e-6) break;
+      t = clamp(t - (sample(x1, x2, t) - x) / s, 0, 1);
+    }
+    return sample(y1, y2, t);
+  };
+};
+
+const EASINGS = {
+  linear: t => t,
+  easeIn: cubicBezier(0.42, 0, 1, 1),
+  easeOut: cubicBezier(0, 0, 0.58, 1),
+  easeInOut: cubicBezier(0.42, 0, 0.58, 1)
+};
+
+const easeOutQuint = t => 1 - Math.pow(1 - t, 5);
+
+const estimateAspect = ({ shape, radiusX, radiusY, radius, itemSize }) => {
+  const wide = shape === 'ellipse' || shape === 'rectangle' || shape === 'infinity' || shape === 'wave';
+  const w = (wide ? radiusX : radius) * 2 + itemSize * 1.6;
+  const h = (wide ? radiusY : radius) * 2 + itemSize * 1.6;
+  return w > 0 && h > 0 ? w / h : 1;
+};
+
+const createEngine = (root, config, setAspect) => {
+  const query = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const st = {
+    lut: null,
+    length: 0,
+    front: 0,
+    yMid: 0,
+    yHalf: 1,
+    bbox: [0, 0, 1, 1],
+    width: 0,
+    height: 0,
+    scale: 0,
+    size: 0,
+    items: [],
+    strokes: [],
+    lap: 0,
+    manual: 0,
+    glide: 0,
+    speed: 1,
+    drag: null,
+    seek: null,
+    hovered: false,
+    hoverIndex: -1,
+    suppressUntil: 0,
+    introStart: -1,
+    introDone: !config.current.intro,
+    visible: typeof IntersectionObserver === 'undefined',
+    reduced: !!query?.matches,
+    raf: 0,
+    last: 0,
+    destroyed: false
+  };
+  st.speed = st.reduced || config.current.paused ? 0 : 1;
+
+  const collect = () => {
+    st.items = Array.from(root.querySelectorAll('[data-orbit-item]')).map(el => ({ el, t: '', o: '', z: '' }));
+    st.strokes = Array.from(root.querySelectorAll('[data-orbit-stroke]'));
+  };
+
+  const build = () => {
+    const cfg = config.current;
+    const path = root.querySelector('[data-orbit-path]');
+    let length = 0;
+    try {
+      length = path ? path.getTotalLength() : 0;
+    } catch {
+      length = 0;
+    }
+    if (!path || !length || !isFinite(length)) {
+      st.lut = null;
+      return;
+    }
+    const lut = new Float32Array(SAMPLES * 2);
+    const angle = (cfg.rotation * Math.PI) / 180;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const origin = cfg.baseWidth / 2;
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let y0 = Infinity;
+    let y1 = -Infinity;
+    let front = 0;
+    for (let i = 0; i < SAMPLES; i++) {
+      const point = path.getPointAtLength((i / SAMPLES) * length);
+      const dx = point.x - origin;
+      const dy = point.y - origin;
+      const x = origin + dx * cos - dy * sin;
+      const y = origin + dx * sin + dy * cos;
+      lut[i * 2] = x;
+      lut[i * 2 + 1] = y;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+      if (y > lut[front * 2 + 1] + 1e-6) front = i;
+    }
+    st.lut = lut;
+    st.length = length;
+    st.front = front / SAMPLES;
+    st.yMid = (y0 + y1) / 2;
+    st.yHalf = Math.max(1e-3, (y1 - y0) / 2);
+    const depth = clamp(cfg.depth, 0, 1);
+    const margin = (cfg.itemSize / 2) * (1 + depth * FRONT_GROW) * Math.max(1, cfg.hoverScale) + 2;
+    st.bbox = [x0 - margin, y0 - margin, x1 + margin, y1 + margin];
+    setAspect((x1 - x0 + margin * 2) / (y1 - y0 + margin * 2));
+  };
+
+  const layout = () => {
+    const cfg = config.current;
+    st.width = root.clientWidth;
+    st.height = root.clientHeight;
+    if (!st.lut) return;
+    const [bx0, by0, bx1, by1] = st.bbox;
+    const scale = Math.min(st.width / (bx1 - bx0), st.height / (by1 - by0));
+    st.scale = scale > 0 && isFinite(scale) ? scale : 0;
+    st.size = cfg.itemSize * st.scale;
+    for (const it of st.items) {
+      it.el.style.width = `${st.size}px`;
+      it.el.style.height = `${st.size}px`;
+    }
+    if (!st.scale) return;
+    const vw = st.width / st.scale;
+    const vh = st.height / st.scale;
+    const cx = (bx0 + bx1) / 2;
+    const cy = (by0 + by1) / 2;
+    root.querySelectorAll('[data-orbit-svg]').forEach(svg => {
+      svg.setAttribute('viewBox', `${cx - vw / 2} ${cy - vh / 2} ${vw} ${vh}`);
+    });
+    const clip = root.querySelector('[data-orbit-clip]');
+    if (clip) {
+      clip.setAttribute('x', String(cx - vw));
+      clip.setAttribute('y', String(st.yMid));
+      clip.setAttribute('width', String(vw * 2));
+      clip.setAttribute('height', String(vh * 2));
+    }
+    for (const stroke of st.strokes) {
+      stroke.style.strokeWidth = String(cfg.pathWidth / st.scale);
+    }
+    applyDash(1);
+  };
+
+  const applyDash = reveal => {
+    const cfg = config.current;
+    const dash = cfg.pathDash > 0 && st.scale ? cfg.pathDash / st.scale : 0;
+    for (const stroke of st.strokes) {
+      if (reveal < 1 && !dash) {
+        stroke.style.strokeDasharray = `${st.length} ${st.length}`;
+        stroke.style.strokeDashoffset = String(st.length * (1 - reveal));
+        stroke.style.opacity = '';
+      } else {
+        stroke.style.strokeDasharray = dash ? `${dash} ${dash * 1.6}` : '';
+        stroke.style.strokeDashoffset = '';
+        stroke.style.opacity = reveal < 1 ? String(reveal) : '';
+      }
+    }
+  };
+
+  const sample = u => {
+    const f = (((u % 1) + 1) % 1) * SAMPLES;
+    const i0 = Math.floor(f) % SAMPLES;
+    const i1 = (i0 + 1) % SAMPLES;
+    const t = f - Math.floor(f);
+    const lut = st.lut;
+    return [lut[i0 * 2] + (lut[i1 * 2] - lut[i0 * 2]) * t, lut[i0 * 2 + 1] + (lut[i1 * 2 + 1] - lut[i0 * 2 + 1]) * t];
+  };
+
+  const heading = u => {
+    const a = sample(u - 2 / SAMPLES);
+    const b = sample(u + 2 / SAMPLES);
+    return (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+  };
+
+  const progress = () => {
+    const cfg = config.current;
+    const ease = EASINGS[cfg.easing] || EASINGS.linear;
+    const whole = Math.floor(st.lap);
+    return (whole + ease(st.lap - whole)) * (cfg.direction === 'reverse' ? -1 : 1) + st.manual;
+  };
+
+  const offsetOf = (index, count) => {
+    const cfg = config.current;
+    if (cfg.fill) return index / Math.max(1, count);
+    return (-index * cfg.itemSize * 1.3) / Math.max(1, st.length);
+  };
+
+  const write = (it, key, prop, value) => {
+    if (it[key] !== value) {
+      it[key] = value;
+      it.el.style[prop] = value;
+    }
+  };
+
+  const render = now => {
+    const cfg = config.current;
+    if (!st.lut || !st.scale) return;
+    const p = progress();
+    const count = st.items.length;
+    const depth = clamp(cfg.depth, 0, 1);
+    const [bx0, by0, bx1, by1] = st.bbox;
+    const cx = (bx0 + bx1) / 2;
+    const cy = (by0 + by1) / 2;
+    const half = st.size / 2;
+    const introRunning = st.introStart >= 0;
+    const elapsed = introRunning ? (now - st.introStart) / 1000 : 0;
+    const spread = introRunning ? easeOutQuint(clamp(elapsed / INTRO_SPREAD, 0, 1)) : 1;
+    const appear = introRunning ? clamp(elapsed / INTRO_FADE, 0, 1) : 1;
+    for (let i = 0; i < count; i++) {
+      const it = st.items[i];
+      let u = p + offsetOf(i, count);
+      if (introRunning) u = st.front + wrapSigned(u - st.front) * spread;
+      const [x, y] = sample(u);
+      const d = clamp((y - st.yMid) / st.yHalf, -1, 1);
+      const w = (d + 1) / 2;
+      let scale = 1 + depth * (FRONT_GROW * w - BACK_SHRINK * (1 - w));
+      let opacity = 1 - depth * BACK_DIM * (1 - w);
+      if (introRunning) {
+        scale *= 0.7 + 0.3 * appear;
+        opacity *= appear * appear * (3 - 2 * appear);
+      }
+      const sx = (x - cx) * st.scale + st.width / 2 - half;
+      const sy = (y - cy) * st.scale + st.height / 2 - half;
+      const rot = cfg.alignToPath ? heading(u) : 0;
+      let z = depth > 0 ? (d <= 0 ? 10 + Math.round((d + 1) * 80) : 110 + Math.round(d * 80)) : 1;
+      if (i === st.hoverIndex) z += 200;
+      write(
+        it,
+        't',
+        'transform',
+        `translate3d(${sx.toFixed(2)}px, ${sy.toFixed(2)}px, 0px)${rot ? ` rotate(${rot.toFixed(2)}deg)` : ''} scale(${scale.toFixed(4)})`
+      );
+      write(it, 'o', 'opacity', opacity > 0.999 ? '' : opacity.toFixed(3));
+      write(it, 'z', 'zIndex', String(z));
+    }
+    if (introRunning) applyDash(easeOutQuint(clamp(elapsed / INTRO_SPREAD, 0, 1)));
+  };
+
+  const frame = now => {
+    st.raf = 0;
+    if (st.destroyed) return;
+    const cfg = config.current;
+    const dt = st.last ? clamp((now - st.last) / 1000, 0, 0.1) : 0;
+    st.last = now;
+    let busy = false;
+    if (st.lut && st.scale && st.introStart === -1 && !st.introDone && st.visible) {
+      if (cfg.intro && !st.reduced) {
+        st.introStart = now;
+      } else {
+        st.introDone = true;
+      }
+      root.removeAttribute('data-intro');
+    }
+    if (st.introStart >= 0) {
+      if ((now - st.introStart) / 1000 >= INTRO_SPREAD) {
+        st.introStart = -2;
+        st.introDone = true;
+        applyDash(1);
+      } else {
+        busy = true;
+      }
+    }
+    const want = cfg.paused || st.reduced ? 0 : st.hovered ? clamp(cfg.hoverSpeed, 0, 1) : 1;
+    if (st.speed !== want) {
+      st.speed += (want - st.speed) * (1 - Math.exp(-dt / 0.35));
+      if (Math.abs(st.speed - want) < 0.002) st.speed = want;
+      busy = true;
+    }
+    if (st.speed > 0 && cfg.duration > 0) {
+      st.lap += (dt * st.speed) / cfg.duration;
+      busy = true;
+    }
+    if (st.drag?.active) {
+      busy = true;
+    } else if (st.seek) {
+      st.seek.t = Math.min(1, st.seek.t + dt / st.seek.dur);
+      const e = st.seek.t < 0.5 ? 4 * st.seek.t ** 3 : 1 - Math.pow(-2 * st.seek.t + 2, 3) / 2;
+      st.manual = st.seek.from + st.seek.delta * e;
+      if (st.seek.t >= 1) st.seek = null;
+      busy = true;
+    } else if (st.glide) {
+      st.manual += st.glide * dt;
+      st.glide *= Math.exp(-dt / 0.7);
+      if (Math.abs(st.glide) < 0.0004) st.glide = 0;
+      busy = true;
+    }
+    render(now);
+    const whole = Math.floor(st.lap);
+    if (whole) st.lap -= whole;
+    if (!st.drag && !st.seek) st.manual -= Math.floor(st.manual);
+    if (busy && st.visible && !st.destroyed) st.raf = requestAnimationFrame(frame);
+  };
+
+  const wake = () => {
+    if (st.raf || st.destroyed || !st.visible) return;
+    st.last = 0;
+    st.raf = requestAnimationFrame(frame);
+  };
+
+  const local = e => {
+    const r = root.getBoundingClientRect();
+    const k = root.offsetWidth ? r.width / root.offsetWidth || 1 : 1;
+    return [(e.clientX - r.left) / k, (e.clientY - r.top) / k];
+  };
+
+  const dragRate = () => {
+    if (!st.lut || !st.scale) return 0;
+    const a = sample(st.front - 3 / SAMPLES);
+    const b = sample(st.front + 3 / SAMPLES);
+    const along = ((b[0] - a[0]) / (6 / SAMPLES)) * st.scale;
+    const floor = st.length * st.scale * 0.35;
+    return Math.abs(along) < floor ? Math.sign(along || 1) * floor : along;
+  };
+
+  const itemIndex = target => {
+    const el = target instanceof Element ? target.closest('[data-orbit-item]') : null;
+    return el && root.contains(el) ? Number(el.getAttribute('data-orbit-item')) : -1;
+  };
+
+  const bringToFront = index => {
+    if (!st.lut || index < 0) return;
+    const u = progress() + offsetOf(index, st.items.length);
+    const delta = wrapSigned(st.front - u);
+    st.glide = 0;
+    st.seek = { from: st.manual, delta, t: 0, dur: 0.45 + Math.abs(delta) * 1.4 };
+    wake();
+  };
+
+  const onEnter = () => {
+    st.hovered = true;
+    wake();
+  };
+
+  const onLeave = () => {
+    st.hovered = false;
+    st.hoverIndex = -1;
+    wake();
+  };
+
+  const onOver = e => {
+    const index = itemIndex(e.target);
+    if (index !== st.hoverIndex) {
+      st.hoverIndex = index;
+      if (st.lut) render(performance.now());
+    }
+  };
+
+  const onDown = e => {
+    const cfg = config.current;
+    if (!cfg.draggable || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (e.target instanceof Element && e.target.closest('[data-orbit-center]')) return;
+    const [x, y] = local(e);
+    st.drag = { id: e.pointerId, x, y, active: false, samples: [], rate: dragRate(), anchor: 0, manual: 0 };
+  };
+
+  const onMove = e => {
+    const d = st.drag;
+    if (!d || e.pointerId !== d.id) return;
+    const [x, y] = local(e);
+    const along = x - d.x;
+    if (!d.active) {
+      if (Math.abs(along) < DRAG_THRESHOLD) return;
+      if (Math.abs(y - d.y) > Math.abs(along)) {
+        st.drag = null;
+        return;
+      }
+      d.active = true;
+      d.anchor = along;
+      d.manual = st.manual;
+      st.seek = null;
+      st.glide = 0;
+      try {
+        root.setPointerCapture(e.pointerId);
+      } catch {}
+      root.setAttribute('data-dragging', '');
+    }
+    if (d.rate) st.manual = d.manual + (along - d.anchor) / d.rate;
+    const now = performance.now();
+    d.samples.push([now, along]);
+    while (d.samples.length > 2 && now - d.samples[0][0] > 100) d.samples.shift();
+    wake();
+  };
+
+  const endDrag = (e, cancelled) => {
+    const d = st.drag;
+    if (!d || e.pointerId !== d.id) return;
+    st.drag = null;
+    if (!d.active) return;
+    root.removeAttribute('data-dragging');
+    try {
+      root.releasePointerCapture(e.pointerId);
+    } catch {}
+    const now = performance.now();
+    st.suppressUntil = now + 400;
+    const s = d.samples;
+    if (!cancelled && s.length > 1 && d.rate) {
+      const [t0, a0] = s[0];
+      const [t1, a1] = s[s.length - 1];
+      if (t1 > t0 && now - t1 < 80) st.glide = clamp((((a1 - a0) / (t1 - t0)) * 1000) / d.rate, -3, 3);
+    }
+    wake();
+  };
+
+  const onUp = e => endDrag(e, false);
+  const onCancel = e => endDrag(e, true);
+
+  const activate = index => {
+    const cfg = config.current;
+    if (index < 0) return;
+    if (cfg.clickToFront) bringToFront(index);
+    cfg.onItemClick?.(index, cfg.sources[index]);
+  };
+
+  const onClick = e => {
+    if (performance.now() < st.suppressUntil) {
+      e.preventDefault();
+      e.stopPropagation();
+      st.suppressUntil = 0;
+      return;
+    }
+    activate(itemIndex(e.target));
+  };
+
+  const onKey = e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const index = itemIndex(e.target);
+    if (index < 0) return;
+    e.preventDefault();
+    activate(index);
+  };
+
+  const onFocus = e => {
+    const index = itemIndex(e.target);
+    if (index >= 0 && config.current.clickToFront && e.target instanceof Element && e.target.matches(':focus-visible'))
+      bringToFront(index);
+  };
+
+  const onMotion = () => {
+    st.reduced = !!query?.matches;
+    wake();
+  };
+
+  root.addEventListener('pointerenter', onEnter);
+  root.addEventListener('pointerleave', onLeave);
+  root.addEventListener('pointerover', onOver);
+  root.addEventListener('pointerdown', onDown);
+  root.addEventListener('pointermove', onMove);
+  root.addEventListener('pointerup', onUp);
+  root.addEventListener('pointercancel', onCancel);
+  root.addEventListener('lostpointercapture', onCancel);
+  root.addEventListener('click', onClick);
+  root.addEventListener('keydown', onKey);
+  root.addEventListener('focusin', onFocus);
+  query?.addEventListener?.('change', onMotion);
+
+  let resizeObserver = null;
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(() => {
+      layout();
+      render(performance.now());
+      wake();
+    });
+    resizeObserver.observe(root);
+  }
+
+  let intersection = null;
+  if (typeof IntersectionObserver !== 'undefined') {
+    intersection = new IntersectionObserver(
+      entries => {
+        st.visible = entries[entries.length - 1].isIntersecting;
+        if (st.visible) wake();
+      },
+      { threshold: 0.05 }
+    );
+    intersection.observe(root);
+  }
+
+  const onVisibility = () => {
+    if (!document.hidden) wake();
+  };
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('resize', wake);
+
+  const refresh = () => {
+    collect();
+    build();
+    layout();
+    render(performance.now());
+    wake();
+  };
+
+  const destroy = () => {
+    st.destroyed = true;
+    if (st.raf) cancelAnimationFrame(st.raf);
+    root.removeEventListener('pointerenter', onEnter);
+    root.removeEventListener('pointerleave', onLeave);
+    root.removeEventListener('pointerover', onOver);
+    root.removeEventListener('pointerdown', onDown);
+    root.removeEventListener('pointermove', onMove);
+    root.removeEventListener('pointerup', onUp);
+    root.removeEventListener('pointercancel', onCancel);
+    root.removeEventListener('lostpointercapture', onCancel);
+    root.removeEventListener('click', onClick);
+    root.removeEventListener('keydown', onKey);
+    root.removeEventListener('focusin', onFocus);
+    query?.removeEventListener?.('change', onMotion);
+    document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('resize', wake);
+    resizeObserver?.disconnect();
+    intersection?.disconnect();
+  };
+
+  return { refresh, wake, destroy };
+};
+
+export default function OrbitImages({
+  images = [],
+  altPrefix = 'Orbiting image',
+  shape = 'ellipse',
+  customPath,
+  baseWidth = 1400,
+  radiusX = 700,
+  radiusY = 170,
+  radius = 300,
+  starPoints = 5,
+  starInnerRatio = 0.5,
+  rotation = -8,
+  duration = 40,
+  itemSize = 64,
+  direction = 'normal',
+  fill = true,
+  width = '100%',
+  height = 'auto',
+  className = '',
+  showPath = false,
+  pathColor = 'rgba(128,128,128,0.35)',
+  pathWidth = 2,
+  pathDash = 0,
+  easing = 'linear',
+  paused = false,
+  depth = 0.5,
+  itemRadius = 12,
+  shadow = 0.3,
+  hoverScale = 1.08,
+  hoverSpeed = 0.3,
+  draggable = true,
+  clickToFront = true,
+  onItemClick,
+  alignToPath = false,
+  intro = true,
+  centerContent
+}) {
+  const rootRef = useRef(null);
+  const engineRef = useRef(null);
+  const clipId = useId().replace(/:/g, '');
+  const [introPending] = useState(intro);
+  const [measuredAspect, setAspect] = useState(null);
+
+  const center = baseWidth / 2;
+
+  const path = useMemo(() => {
+    switch (shape) {
+      case 'circle':
+        return generateCirclePath(center, center, radius);
+      case 'ellipse':
+        return generateEllipsePath(center, center, radiusX, radiusY);
+      case 'square':
+        return generateSquarePath(center, center, radius * 2);
+      case 'rectangle':
+        return generateRectanglePath(center, center, radiusX * 2, radiusY * 2);
+      case 'triangle':
+        return generateTrianglePath(center, center, radius * 2);
+      case 'star':
+        return generateStarPath(center, center, radius, radius * starInnerRatio, starPoints);
+      case 'heart':
+        return generateHeartPath(center, center, radius * 2);
+      case 'infinity':
+        return generateInfinityPath(center, center, radiusX * 2, radiusY * 2);
+      case 'wave':
+        return generateWavePath(center, center, radiusX * 2, radiusY, 3);
+      case 'custom':
+        return customPath || generateCirclePath(center, center, radius);
+      default:
+        return generateEllipsePath(center, center, radiusX, radiusY);
+    }
+  }, [shape, customPath, center, radiusX, radiusY, radius, starPoints, starInnerRatio]);
+
+  const items = useMemo(
+    () =>
+      images.map((image, index) =>
+        typeof image === 'string'
+          ? { src: image, alt: `${altPrefix} ${index + 1}` }
+          : { src: image.src, alt: image.alt ?? `${altPrefix} ${index + 1}` }
+      ),
+    [images, altPrefix]
+  );
+
+  const interactive = !!onItemClick;
+
+  const config = useRef(null);
+  config.current = {
+    baseWidth,
+    rotation,
+    duration,
+    itemSize,
+    direction,
+    fill,
+    pathWidth,
+    pathDash,
+    easing,
+    paused,
+    depth,
+    hoverScale,
+    hoverSpeed,
+    draggable,
+    clickToFront,
+    onItemClick,
+    alignToPath,
+    intro,
+    sources: items.map(item => item.src)
+  };
+
+  useIsomorphicLayoutEffect(() => {
+    const engine = createEngine(rootRef.current, config, setAspect);
+    engineRef.current = engine;
+    return () => {
+      engine.destroy();
+      engineRef.current = null;
+    };
+  }, []);
+
+  useIsomorphicLayoutEffect(() => {
+    engineRef.current?.refresh();
+  }, [
+    path,
+    rotation,
+    baseWidth,
+    itemSize,
+    depth,
+    hoverScale,
+    items.length,
+    showPath,
+    pathWidth,
+    pathDash,
+    measuredAspect,
+    height
+  ]);
+
+  useEffect(() => {
+    engineRef.current?.wake();
+  });
+
+  const aspect = measuredAspect ?? estimateAspect({ shape, radiusX, radiusY, radius, itemSize });
+  const autoHeight = height === 'auto' || height === undefined;
+  const layered = depth > 0 && !!centerContent;
+
+  return (
+    <div
+      ref={rootRef}
+      className={`orbit-container ${className}`.trim()}
+      style={{
+        width: toCssLength(width),
+        height: autoHeight ? undefined : toCssLength(height),
+        aspectRatio: autoHeight ? String(aspect) : undefined,
+        '--orbit-radius':
+          typeof itemRadius === 'number' ? `${(itemRadius / Math.max(1, itemSize)) * 100}%` : itemRadius,
+        '--orbit-shadow': String(clamp(shadow, 0, 1)),
+        '--orbit-hover-scale': String(hoverScale)
+      }}
+      aria-hidden={interactive ? undefined : true}
+      data-intro={introPending ? '' : undefined}
+      data-draggable={draggable ? '' : undefined}
+    >
+      <svg
+        className="orbit-path-svg"
+        data-orbit-svg=""
+        preserveAspectRatio="none"
+        style={{ zIndex: 0, visibility: showPath ? undefined : 'hidden' }}
+        aria-hidden="true"
+      >
+        <path
+          data-orbit-path=""
+          data-orbit-stroke=""
+          d={path}
+          fill="none"
+          stroke={pathColor}
+          strokeLinecap="round"
+          transform={`rotate(${rotation} ${center} ${center})`}
+        />
+      </svg>
+      {showPath && layered && (
+        <svg
+          className="orbit-path-svg"
+          data-orbit-svg=""
+          preserveAspectRatio="none"
+          style={{ zIndex: 105 }}
+          aria-hidden="true"
+        >
+          <defs>
+            <clipPath id={clipId} clipPathUnits="userSpaceOnUse">
+              <rect data-orbit-clip="" />
+            </clipPath>
+          </defs>
+          <g clipPath={`url(#${clipId})`}>
+            <path
+              data-orbit-stroke=""
+              d={path}
+              fill="none"
+              stroke={pathColor}
+              strokeLinecap="round"
+              transform={`rotate(${rotation} ${center} ${center})`}
+            />
+          </g>
+        </svg>
+      )}
+      {items.map((item, index) => (
+        <div
+          key={index}
+          className="orbit-item"
+          data-orbit-item={index}
+          data-clickable={clickToFront || interactive ? '' : undefined}
+          role={interactive ? 'button' : undefined}
+          tabIndex={interactive ? 0 : undefined}
+          aria-label={interactive ? item.alt : undefined}
+        >
+          <div className="orbit-item-inner">
+            <img src={item.src} alt={item.alt} draggable={false} decoding="async" className="orbit-image" />
+          </div>
+        </div>
+      ))}
+      {centerContent && (
+        <div className="orbit-center-content" data-orbit-center="">
+          {centerContent}
+        </div>
+      )}
+    </div>
+  );
+}
+
+```
+
+### Component CSS
+```css
+.orbit-container {
+  position: relative;
+  margin-left: auto;
+  margin-right: auto;
+  isolation: isolate;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.orbit-container[data-draggable] {
+  cursor: grab;
+  touch-action: pan-y pinch-zoom;
+}
+
+.orbit-container[data-dragging],
+.orbit-container[data-dragging] * {
+  cursor: grabbing;
+}
+
+.orbit-path-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.orbit-item {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform, opacity;
+}
+
+.orbit-container[data-intro] .orbit-item {
+  opacity: 0;
+}
+
+.orbit-item[data-clickable] {
+  cursor: pointer;
+}
+
+.orbit-item-inner {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--orbit-radius, 0px);
+  box-shadow: 0 calc(var(--orbit-shadow, 0) * 16px) calc(var(--orbit-shadow, 0) * 36px)
+    rgba(0, 0, 0, calc(var(--orbit-shadow, 0) * 0.45));
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.orbit-item:hover .orbit-item-inner,
+.orbit-item:focus-visible .orbit-item-inner {
+  transform: scale(var(--orbit-hover-scale, 1));
+}
+
+.orbit-item:focus-visible {
+  outline: none;
+}
+
+.orbit-item:focus-visible .orbit-item-inner {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.orbit-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+.orbit-center-content {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.orbit-center-content > * {
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orbit-item-inner {
+    transition: none;
+  }
+}
+
+```
+
+### Integration Instructions
+1. Install any listed dependencies.
+2. Copy the component source into the appropriate directory in the project.
+3. Import the CSS file alongside the component.
+4. Import and render the component using the usage example above as a starting point.
+5. Adjust props as needed for the specific use case — refer to the props table for all available options.
+
+### More from React Bits
+The full library index, including everything reactbits.dev offers, is at https://reactbits.dev/llms.txt — fetch it if this component is not the right fit or the project needs more pieces.
+
+
+
+
+sa c'est pour le site web : 
+
+## Integrate the <LogoLoop /> component from React Bits
+
+You are helping integrate an open-source React component into an existing application.
+
+### Component: LogoLoop
+### Variant: JavaScript + CSS
+
+
+---
+
+### Usage Example
+```jsx
+import LogoLoop from './LogoLoop';
+import { SiReact, SiNextdotjs, SiTypescript, SiTailwindcss } from 'react-icons/si';
+
+const techLogos = [
+  { node: <SiReact />, title: "React", href: "https://react.dev", hoverColor: "#61dafb" },
+  { node: <SiNextdotjs />, title: "Next.js", href: "https://nextjs.org" },
+  { node: <SiTypescript />, title: "TypeScript", href: "https://www.typescriptlang.org", hoverColor: "#3178c6" },
+  { node: <SiTailwindcss />, title: "Tailwind CSS", href: "https://tailwindcss.com", hoverColor: "#38bdf8" },
+];
+
+const imageLogos = [
+  { src: "/logos/company1.png", alt: "Company 1", href: "https://company1.com" },
+  { src: "/logos/company2.png", alt: "Company 2", href: "https://company2.com" },
+  { src: "/logos/company3.png", alt: "Company 3", href: "https://company3.com" },
+];
+
+function App() {
+  return (
+    <div style={{ height: '200px', position: 'relative', overflow: 'hidden' }}>
+      <LogoLoop
+        logos={techLogos}
+        speed={100}
+        direction="left"
+        logoHeight={48}
+        gap={56}
+        hoverSpeed={0}
+        scaleOnHover
+        ariaLabel="Technology partners"
+      />
+
+      <LogoLoop
+        logos={techLogos}
+        layout="orbit"
+        bend={0.6}
+        magnify={0.6}
+        labels="hover"
+        muted={0.5}
+      />
+
+      <LogoLoop logos={imageLogos} direction="up" focus={0.5} step />
+    </div>
+  );
+}
+```
+
+### Props
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| logos | LogoItem[] | required | Logos to show. Each item is either { node } for any React node, like an icon, or { src, alt } for an image. Both accept an optional title, href and hoverColor, the brand color a logo takes on when hovered. |
+| speed | number | 120 | Speed in pixels per second. Negative values reverse the direction. |
+| direction | 'left' | 'right' | 'up' | 'down' | 'left' | Which way the logos travel. |
+| width | number | string | '100%' | Width of the loop. |
+| logoHeight | number | 28 | Height of each logo in pixels. |
+| gap | number | 32 | Space between logos in pixels. |
+| hoverSpeed | number | undefined | Speed while the loop is hovered or a logo has keyboard focus. 0 pauses it and a small value slows it down. By default it pauses. |
+| pauseOnHover | boolean | undefined | Set to false to keep full speed on hover. Ignored when hoverSpeed is set. |
+| fadeOut | boolean | true | Fades the logos out softly at both ends. It is a transparent mask, so it works on any background. |
+| fadeOutWidth | number | 0.12 | Size of each fade as a fraction of the length, from 0 to 0.5. |
+| scaleOnHover | boolean | false | Grows the hovered logo slightly. |
+| layout | 'line' | 'wave' | 'arc' | 'orbit' | 'line' | Path the logos travel along: a straight line, a wave, an arc, or a ring that turns in 3D. |
+| bend | number | 0.5 | How strongly the path bends, from -1 to 1. It sets the height of the wave, the curve of the arc or the tilt of the orbit. Negative values flip it. |
+| focus | number | 0 | A lens in the middle, from 0 to 1. Logos grow and make room as they pass the center while the outer ones dim. |
+| magnify | number | 0 | Dock-style magnification under the cursor, from 0 to 1. Nearby logos move aside to make room. |
+| tiltX | number | 0 | Tilts the loop back or forward in 3D, in degrees. |
+| tiltY | number | 0 | Turns the loop to the side in 3D, in degrees. |
+| step | boolean | false | Moves one logo at a time and pauses, centering each logo in turn. Speed sets the pace. |
+| muted | number | 0 | Greys out and dims the logos until one is hovered or centered, from 0 to 1. |
+| labels | 'none' | 'inline' | 'below' | 'hover' | 'none' | Shows each logo's title beside it, below it, or as a small caption when it is hovered or centered. |
+| draggable | boolean | true | Lets people drag or swipe the loop and fling it. Links still open with a normal click. |
+| scrollBoost | number | 0 | Speeds the loop up while the page scrolls and reverses it when scrolling up, from 0 to 1. |
+| intro | boolean | true | Logos fade and rise in from left to right the first time the loop comes into view. |
+| renderItem | (item: LogoItem, key: React.Key) => React.ReactNode | undefined | Custom render function for each logo, for full control over how it looks. |
+| ariaLabel | string | 'Partner logos' | Accessible name for the loop. |
+| className | string | undefined | Extra class names for the container. |
+| style | React.CSSProperties | undefined | Inline styles for the container. |
+
+### Full Component Source
+```jsx
+'use client';
+
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import './LogoLoop.css';
+
+const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
+const SMOOTH_TAU = 0.25;
+const GLIDE_TAU = 0.8;
+const DRAG_THRESHOLD = 6;
+const MAX_FLING = 4000;
+const INTRO_TIME = 0.7;
+const INTRO_STAGGER = 0.45;
+const HALF_SQRT_PI = Math.sqrt(Math.PI) / 2;
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+const toCssLength = value => (typeof value === 'number' ? `${value}px` : (value ?? undefined));
+
+const erf = x => {
+  const a = Math.abs(x);
+  const t = 1 / (1 + 0.3275911 * a);
+  const y =
+    1 -
+    ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-a * a);
+  return x < 0 ? -y : y;
+};
+
+const easeInOut = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+
+const smootherstep = t => t * t * t * (t * (t * 6 - 15) + 10);
+
+const fadeMask = (size, vertical) => {
+  const span = clamp(size, 0, 0.5) * 100;
+  if (span <= 0) return undefined;
+  const stops = [];
+  for (let i = 0; i <= 12; i++) {
+    stops.push(`rgba(0,0,0,${smootherstep(i / 12).toFixed(4)}) ${((span * i) / 12).toFixed(3)}%`);
+  }
+  for (let i = 12; i >= 0; i--) {
+    stops.push(`rgba(0,0,0,${smootherstep(i / 12).toFixed(4)}) ${(100 - (span * i) / 12).toFixed(3)}%`);
+  }
+  return `linear-gradient(${vertical ? 'to bottom' : 'to right'}, ${stops.join(', ')})`;
+};
+
+const rotationMatrix = (degX, degY) => {
+  const a = (degX * Math.PI) / 180;
+  const b = (degY * Math.PI) / 180;
+  const ca = Math.cos(a);
+  const sa = Math.sin(a);
+  const cb = Math.cos(b);
+  const sb = Math.sin(b);
+  return [cb, 0, sb, sa * sb, ca, -sa * cb, -ca * sb, sa, ca * cb];
+};
+
+const unproject = (m, depth, sx, sy) => {
+  const den = m[8] * depth - m[2] * sx - m[5] * sy;
+  if (den <= 1e-6) return null;
+  const t = (m[8] * depth) / den;
+  if (t <= 0) return null;
+  const qx = t * sx;
+  const qy = t * sy;
+  const qz = depth * (1 - t);
+  return [m[0] * qx + m[3] * qy + m[6] * qz, m[1] * qx + m[4] * qy + m[7] * qz];
+};
+
+const project = (m, depth, px, py) => {
+  const k = depth / (depth - (m[6] * px + m[7] * py));
+  return [(m[0] * px + m[1] * py) * k, (m[3] * px + m[4] * py) * k];
+};
+
+const createEngine = (root, track, config, setLayout) => {
+  const query = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const st = {
+    offset: 0,
+    velocity: 0,
+    period: 0,
+    length: 0,
+    box: [0, 0],
+    items: [],
+    snaps: [],
+    pitch: 0,
+    crossMax: 0,
+    sizeMax: 0,
+    tipMax: 0,
+    geo: null,
+    layout: { copies: 2, primary: 0 },
+    hovered: false,
+    focused: false,
+    pointer: null,
+    pointerInside: false,
+    mag: 0,
+    magU: 0,
+    magReady: false,
+    drag: null,
+    glide: false,
+    suppressUntil: 0,
+    pressedAt: -1e9,
+    move: null,
+    hold: 0,
+    seek: null,
+    scrollVel: 0,
+    scrollY: window.scrollY,
+    scrollT: 0,
+    visible: typeof IntersectionObserver === 'undefined',
+    introStart: -1,
+    introDone: !config.current.intro,
+    itemMode: false,
+    active: null,
+    raf: 0,
+    last: 0,
+    reduced: !!query?.matches,
+    destroyed: false
+  };
+
+  const collect = () => {
+    const items = [];
+    Array.from(track.children).forEach((list, copy) => {
+      Array.from(list.children).forEach((el, index) => {
+        items.push({
+          el,
+          copy,
+          index,
+          content: el.children[0] || null,
+          tip: el.children[1] || null,
+          center: 0,
+          size: 0,
+          cross: 0,
+          t: '',
+          o: '',
+          v: '',
+          z: '',
+          s: '',
+          p: ''
+        });
+      });
+    });
+    st.items = items;
+    st.active = null;
+  };
+
+  const clearItems = () => {
+    for (const it of st.items) {
+      it.el.style.transform = '';
+      it.el.style.opacity = '';
+      it.el.style.visibility = '';
+      it.el.style.zIndex = '';
+      if (it.content) it.content.style.transform = '';
+      if (it.tip) it.tip.style.transform = '';
+      it.t = it.o = it.v = it.z = it.s = it.p = '';
+    }
+  };
+
+  const geometry = () => {
+    const cfg = config.current;
+    const L = st.length;
+    const P = st.period;
+    const hc = st.crossMax;
+    const w = st.sizeMax;
+    const bend = clamp(cfg.bend, -1, 1);
+    const geo = {
+      mode: cfg.layout,
+      shift: 0,
+      uMin: -L / 2 - w,
+      uMax: L / 2 + w,
+      lead: 0,
+      focus: clamp(cfg.focus, 0, 1) * 0.9,
+      focusSigma: Math.max(40, L * 0.18),
+      magnify: clamp(cfg.magnify, 0, 1),
+      magSigma: Math.max(hc * 1.4, st.pitch * 1.1),
+      amp: 0,
+      k: 0,
+      R: 0,
+      sign: 1,
+      limit: 0,
+      C: 0,
+      alpha: 0,
+      depth: 0,
+      pf: 1,
+      tilted: false,
+      tiltX: 0,
+      tiltY: 0,
+      m: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+      persp: 0
+    };
+    let pad = cfg.scaleOnHover ? hc * 0.1 : 0;
+    const lens = (1 + geo.focus) * (1 + geo.magnify) - 1;
+    if (geo.mode === 'wave') {
+      geo.amp = bend * (hc * 0.6 + L * 0.035);
+      geo.k = (2 * Math.PI) / Math.max(1, L / 1.25);
+      pad += Math.abs(geo.amp) + (lens * hc) / 2 + hc * 0.08;
+    } else if (geo.mode === 'arc' && Math.abs(bend) > 0.005) {
+      const edge = Math.abs(bend) * (Math.PI / 4);
+      const R = L / 2 / Math.sin(edge);
+      const sag = R * (1 - Math.cos(edge));
+      geo.R = R;
+      geo.sign = Math.sign(bend);
+      geo.shift = sag / 2;
+      geo.limit = Math.PI * 0.6;
+      const reach = R * Math.min(Math.PI / 2, Math.asin(Math.min(1, (L / 2 + w) / R))) + w;
+      geo.uMin = -reach;
+      geo.uMax = reach;
+      pad += sag / 2 + (w / 2) * Math.sin(edge) + (lens * hc) / 2;
+    } else if (geo.mode === 'orbit') {
+      const R = Math.max(40, L * 0.43 - w * 0.2);
+      const k = Math.max(1, Math.round((2 * Math.PI * R) / P));
+      const alpha = Math.sign(bend) * Math.atan2(Math.abs(bend) * Math.max(hc * 2, R * 0.36), R);
+      const depth = R * 5;
+      const pf = depth / (depth - R * Math.cos(alpha));
+      const pb = depth / (depth + R * Math.cos(alpha));
+      const yf = R * Math.sin(alpha) * pf;
+      const yb = -R * Math.sin(alpha) * pb;
+      const grow = (1 + lens) * (cfg.scaleOnHover ? 1.2 : 1);
+      const lo = Math.min(yf - (hc * pf * grow) / 2, yb - (hc * pb) / 2);
+      const hi = Math.max(yf + (hc * pf * grow) / 2, yb + (hc * pb) / 2);
+      geo.R = R;
+      geo.C = k * P;
+      geo.alpha = alpha;
+      geo.depth = depth;
+      geo.pf = pf;
+      geo.shift = (lo + hi) / 2;
+      geo.uMin = -geo.C / 2;
+      geo.uMax = geo.C / 2;
+      pad = Math.max(0, (hi - lo) / 2 - hc / 2);
+    } else {
+      pad += (lens * hc) / 2;
+    }
+    if (cfg.labels === 'hover') pad += cfg.vertical ? st.tipMax : hc * 0.2 + Math.max(11, hc * 0.26) * 1.3;
+    const tx = clamp(cfg.tiltX, -60, 60);
+    const ty = clamp(cfg.tiltY, -60, 60);
+    if (Math.abs(tx) > 0.01 || Math.abs(ty) > 0.01) {
+      geo.tilted = true;
+      geo.tiltX = tx;
+      geo.tiltY = ty;
+      geo.m = rotationMatrix(tx, ty);
+      geo.persp = Math.max(L, 480) * 1.3;
+      const edge = L / 2 + w;
+      const along = s => {
+        const p = cfg.vertical ? unproject(geo.m, geo.persp, 0, s) : unproject(geo.m, geo.persp, s, 0);
+        if (!p) return Math.sign(s) * L * 4;
+        return clamp(cfg.vertical ? p[1] : p[0], -L * 4, L * 4);
+      };
+      const a = along(-edge);
+      const b = along(edge);
+      geo.uMin = Math.min(geo.uMin, a, b) - w;
+      geo.uMax = Math.max(geo.uMax, a, b) + w;
+      const band = hc / 2 + pad;
+      let reach = band;
+      for (const u of [a, b, 0]) {
+        for (const v of [-band, band]) {
+          const q = cfg.vertical ? project(geo.m, geo.persp, v, u) : project(geo.m, geo.persp, u, v);
+          reach = Math.max(reach, Math.abs(cfg.vertical ? q[0] : q[1]));
+        }
+      }
+      pad = reach - hc / 2;
+    }
+    const extra = cfg.links ? 2 : 0;
+    geo.lead = (Math.max(0, Math.ceil((-geo.uMin - L / 2) / P)) + extra) * P;
+    const copies = Math.max(2, Math.ceil((geo.uMax + L / 2 + geo.lead) / P) + 2 + (extra ? 1 : 0));
+    const primary = Math.min(copies - 1, Math.floor((geo.lead + L / 2) / P));
+    st.geo = geo;
+    root.style.setProperty('--logoloop-pad', `${Math.ceil(pad)}px`);
+    root.style.perspective = geo.tilted ? `${geo.persp}px` : '';
+    track.style.transformOrigin = geo.tilted ? (cfg.vertical ? `50% ${L / 2}px` : `${L / 2}px 50%`) : '';
+    if (copies !== st.layout.copies || primary !== st.layout.primary) {
+      st.layout = { copies, primary };
+      setLayout(st.layout);
+    }
+  };
+
+  const measure = () => {
+    const cfg = config.current;
+    const lists = track.children;
+    if (!lists.length || !st.items.length) {
+      st.period = 0;
+      return;
+    }
+    if (cfg.vertical) {
+      const parentHeight = root.parentElement?.clientHeight ?? 0;
+      if (parentHeight > 0 && root.style.height !== `${Math.ceil(parentHeight)}px`) {
+        root.style.height = `${Math.ceil(parentHeight)}px`;
+      }
+    } else if (root.style.height) {
+      root.style.height = '';
+    }
+    track.style.transform = 'none';
+    clearItems();
+    const rootRect = root.getBoundingClientRect();
+    const k = root.offsetWidth ? rootRect.width / root.offsetWidth || 1 : 1;
+    const trackRect = track.getBoundingClientRect();
+    const origin = cfg.vertical ? trackRect.top : trackRect.left;
+    let crossMax = 0;
+    let sizeMax = 0;
+    let tipMax = 0;
+    for (const it of st.items) {
+      const r = it.el.getBoundingClientRect();
+      it.center = ((cfg.vertical ? r.top + r.height / 2 : r.left + r.width / 2) - origin) / k;
+      it.size = (cfg.vertical ? r.height : r.width) / k;
+      it.cross = (cfg.vertical ? r.width : r.height) / k;
+      crossMax = Math.max(crossMax, it.cross);
+      sizeMax = Math.max(sizeMax, it.size);
+      if (it.tip && it.copy === 0) tipMax = Math.max(tipMax, it.tip.offsetWidth);
+    }
+    const a = lists[0].getBoundingClientRect();
+    const b = lists[1] ? lists[1].getBoundingClientRect() : null;
+    st.period = (b ? (cfg.vertical ? b.top - a.top : b.left - a.left) : cfg.vertical ? a.height : a.width) / k;
+    const cs = getComputedStyle(root);
+    st.box = [root.offsetWidth, root.offsetHeight];
+    st.length = cfg.vertical
+      ? root.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
+      : root.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    st.crossMax = crossMax;
+    st.sizeMax = sizeMax;
+    st.tipMax = tipMax + crossMax * 0.25;
+    const first = st.items.filter(it => it.copy === 0);
+    st.pitch = first.length ? st.period / first.length : st.period;
+    st.snaps = first.map(it => it.center);
+    st.itemMode = false;
+    if (st.period <= 0) return;
+    geometry();
+  };
+
+  const pointerU = () => {
+    const geo = st.geo;
+    if (!st.pointer || !geo) return null;
+    const cfg = config.current;
+    let sx = st.pointer[0] - st.box[0] / 2;
+    let sy = st.pointer[1] - st.box[1] / 2;
+    if (geo.tilted) {
+      const p = unproject(geo.m, geo.persp, sx, sy);
+      if (!p) return null;
+      sx = p[0];
+      sy = p[1];
+    }
+    const s = cfg.vertical ? sy : sx;
+    if (geo.mode === 'arc' && geo.R) return geo.R * Math.asin(clamp(s / geo.R, -1, 1));
+    if (geo.mode === 'orbit') return Math.asin(clamp(s / (geo.R * geo.pf), -1, 1));
+    return s;
+  };
+
+  const snapTarget = (from, dir) => {
+    const P = st.period;
+    const base = st.length / 2 + (st.geo?.lead ?? 0);
+    let best = null;
+    for (const c of st.snaps) {
+      const s = c - base;
+      const candidate = dir > 0 ? s + P * Math.ceil((from + 0.5 - s) / P) : s + P * Math.floor((from - 0.5 - s) / P);
+      if (best === null || (dir > 0 ? candidate < best : candidate > best)) best = candidate;
+    }
+    return best ?? from;
+  };
+
+  const nearestSnap = value => {
+    const P = st.period;
+    const base = st.length / 2 + (st.geo?.lead ?? 0);
+    let best = value;
+    let dist = Infinity;
+    for (const c of st.snaps) {
+      const s = c - base;
+      const candidate = s + P * Math.round((value - s) / P);
+      if (Math.abs(candidate - value) < dist) {
+        dist = Math.abs(candidate - value);
+        best = candidate;
+      }
+    }
+    return best;
+  };
+
+  const startMove = (target, duration) => {
+    st.move = { from: st.offset, delta: target - st.offset, t: 0, dur: duration };
+  };
+
+  const stepTiming = speed => {
+    const cycle = st.pitch / Math.max(1, Math.abs(speed));
+    const move = clamp(cycle * 0.55, 0.35, 0.9);
+    return { move, hold: Math.max(0.35, cycle - move) };
+  };
+
+  const write = (it, key, prop, value, target) => {
+    if (it[key] !== value) {
+      it[key] = value;
+      target.style[prop] = value;
+    }
+  };
+
+  const render = now => {
+    const cfg = config.current;
+    const geo = st.geo;
+    const L = st.length;
+    const half = L / 2;
+    const T = -st.offset - geo.lead;
+    const lineT = cfg.vertical
+      ? `translate3d(0px, ${T.toFixed(2)}px, 0px)`
+      : `translate3d(${T.toFixed(2)}px, 0px, 0px)`;
+    track.style.transform = geo.tilted ? `rotateX(${geo.tiltX}deg) rotateY(${geo.tiltY}deg) ${lineT}` : lineT;
+    const introRunning = st.introStart >= 0;
+    const elapsed = introRunning ? (now - st.introStart) / 1000 : 0;
+    const lensFocus = geo.mode === 'orbit' ? clamp(cfg.focus, 0, 1) * 0.9 : geo.focus;
+    const lensMag = geo.magnify * st.mag;
+    const cursorActive = lensMag > 0 && st.mag > 0.5 && geo.mode !== 'orbit';
+    const wantsActive = cfg.focus > 0 || cfg.step || cursorActive;
+    const needItems = geo.mode !== 'line' || lensFocus > 0 || lensMag > 0.0005 || introRunning;
+    if (!needItems && st.itemMode) clearItems();
+    st.itemMode = needItems;
+    if (!needItems && !wantsActive) {
+      if (st.active) {
+        st.active.el.removeAttribute('data-active');
+        st.active = null;
+      }
+      return;
+    }
+    let best = null;
+    let bestDist = Infinity;
+    for (const it of st.items) {
+      const u = T + it.center - half;
+      let x = u;
+      let y = 0;
+      let rot = 0;
+      let scale = 1;
+      let opacity = 1;
+      let z = '';
+      let hidden = false;
+      let dist = Math.abs(u);
+      if (geo.mode === 'orbit') {
+        if (u < -geo.C / 2 || u >= geo.C / 2) {
+          hidden = true;
+        } else {
+          const th = (2 * Math.PI * u) / geo.C;
+          const Z = geo.R * Math.cos(th);
+          const p = geo.depth / (geo.depth - Z * Math.cos(geo.alpha));
+          x = geo.R * Math.sin(th) * p;
+          y = Z * Math.sin(geo.alpha) * p - geo.shift;
+          scale = p;
+          if (lensFocus > 0) scale *= 1 + lensFocus * Math.exp(-((th / 0.55) ** 2));
+          if (lensMag > 0) {
+            const span = (geo.magSigma * 2 * Math.PI) / geo.C;
+            scale *= 1 + lensMag * Math.max(0, Math.cos(th)) * Math.exp(-(((th - st.magU) / span) ** 2));
+          }
+          const facing = (Math.cos(th) + 1) / 2;
+          opacity = 0.25 + 0.75 * facing * facing;
+          z = String(Math.round(facing * 1000));
+          dist = Math.cos(th) > 0 ? Math.abs(th) * geo.R : Infinity;
+        }
+      } else {
+        let w = u;
+        if (lensFocus > 0) {
+          const kf = w / geo.focusSigma;
+          scale *= 1 + lensFocus * Math.exp(-kf * kf);
+          opacity *= 1 - 0.45 * lensFocus * (1 - Math.exp(-((u / (geo.focusSigma * 1.8)) ** 2)));
+          w += lensFocus * geo.focusSigma * HALF_SQRT_PI * erf(kf);
+        }
+        const near = Math.abs(w - st.magU);
+        if (lensMag > 0) {
+          const km = (w - st.magU) / geo.magSigma;
+          scale *= 1 + lensMag * Math.exp(-km * km);
+          w += lensMag * geo.magSigma * HALF_SQRT_PI * erf(km);
+        }
+        x = w;
+        if (geo.mode === 'wave') {
+          y = geo.amp * Math.sin(geo.k * w);
+          rot = (Math.atan(geo.amp * geo.k * Math.cos(geo.k * w)) * 90) / Math.PI;
+        } else if (geo.mode === 'arc' && geo.R) {
+          const phi = w / geo.R;
+          if (Math.abs(phi) > geo.limit) hidden = true;
+          x = geo.R * Math.sin(phi);
+          y = geo.sign * (geo.R * (1 - Math.cos(phi)) - geo.shift);
+          rot = (geo.sign * phi * 180) / Math.PI;
+        }
+        dist = cursorActive ? near : Math.abs(x);
+      }
+      if (introRunning && !hidden) {
+        const pos = clamp((x + half) / Math.max(1, L), 0, 1);
+        const e = easeOut(clamp((elapsed - pos * INTRO_STAGGER) / INTRO_TIME, 0, 1));
+        opacity *= e;
+        y += (1 - e) * 14;
+      }
+      if (wantsActive && !hidden && dist < bestDist) {
+        bestDist = dist;
+        best = it;
+      }
+      if (!needItems) continue;
+      const along = x - u;
+      const t = hidden
+        ? ''
+        : `${cfg.vertical ? `translate3d(${y.toFixed(2)}px, ${along.toFixed(2)}px, 0px)` : `translate3d(${along.toFixed(2)}px, ${y.toFixed(2)}px, 0px)`}${
+            rot ? ` rotate(${(cfg.vertical ? -rot : rot).toFixed(2)}deg)` : ''
+          }`;
+      write(it, 't', 'transform', t, it.el);
+      write(it, 'o', 'opacity', hidden ? '0' : opacity > 0.999 ? '' : opacity.toFixed(3), it.el);
+      write(it, 'v', 'visibility', hidden ? 'hidden' : '', it.el);
+      write(it, 'z', 'zIndex', z, it.el);
+      if (it.content)
+        write(it, 's', 'transform', Math.abs(scale - 1) < 0.0005 ? '' : `scale(${scale.toFixed(4)})`, it.content);
+      if (it.tip) {
+        const lift = ((scale - 1) * it.cross) / 2;
+        write(
+          it,
+          'p',
+          'transform',
+          Math.abs(lift) < 0.05
+            ? ''
+            : cfg.vertical
+              ? `translateX(${lift.toFixed(2)}px)`
+              : `translateY(${lift.toFixed(2)}px)`,
+          it.tip
+        );
+      }
+    }
+    const active = best && bestDist < Math.max(best.size, st.pitch) / 2 + 1 ? best : null;
+    if (active !== st.active) {
+      st.active?.el.removeAttribute('data-active');
+      active?.el.setAttribute('data-active', '');
+      st.active = active;
+    }
+  };
+
+  const frame = now => {
+    st.raf = 0;
+    if (st.destroyed || !st.geo || st.period <= 0) return;
+    const cfg = config.current;
+    const dt = st.last ? clamp((now - st.last) / 1000, 0, 0.1) : 0;
+    st.last = now;
+    const P = st.period;
+    let busy = false;
+    if (st.introStart === -1 && !st.introDone && st.visible) {
+      if (cfg.intro && !st.reduced) {
+        st.introStart = now;
+      } else {
+        st.introDone = true;
+      }
+      root.removeAttribute('data-intro');
+    }
+    if (st.introStart >= 0) {
+      if ((now - st.introStart) / 1000 >= INTRO_TIME + INTRO_STAGGER) {
+        st.introStart = -2;
+        st.introDone = true;
+      } else {
+        busy = true;
+      }
+    }
+    const travel = Math.sign(cfg.speed) || 1;
+    const paused = st.focused || (st.hovered && cfg.hoverValue !== undefined);
+    const pausedSpeed = st.focused ? 0 : (cfg.hoverValue ?? 0);
+    let target = st.reduced ? 0 : paused ? pausedSpeed * travel * cfg.dirSign : cfg.speed * cfg.dirSign;
+    if (cfg.scrollBoost > 0 && !st.reduced) {
+      st.scrollVel *= Math.exp(-dt / 0.18);
+      if (Math.abs(st.scrollVel) > 1) busy = true;
+      target += clamp(st.scrollVel * cfg.scrollBoost, -3000, 3000) * travel * cfg.dirSign;
+    }
+    if (st.drag?.active) {
+      busy = true;
+    } else if (st.seek) {
+      st.seek.t = Math.min(1, st.seek.t + dt / st.seek.dur);
+      st.offset = st.seek.from + st.seek.delta * easeInOut(st.seek.t);
+      st.velocity = 0;
+      if (st.seek.t >= 1) st.seek = null;
+      busy = true;
+    } else if (st.move) {
+      st.move.t = Math.min(1, st.move.t + dt / st.move.dur);
+      st.offset = st.move.from + st.move.delta * easeInOut(st.move.t);
+      st.velocity = 0;
+      busy = true;
+      if (st.move.t >= 1) {
+        st.move = null;
+        st.hold = stepTiming(paused ? pausedSpeed : cfg.speed).hold;
+      }
+    } else if (cfg.step && !st.reduced) {
+      const speed = paused ? pausedSpeed : cfg.speed;
+      st.velocity = 0;
+      if (speed) {
+        busy = true;
+        st.hold -= dt;
+        if (st.hold <= 0) {
+          const dir = Math.sign(speed) * cfg.dirSign;
+          startMove(snapTarget(st.offset, dir), stepTiming(speed).move);
+        }
+      }
+    } else {
+      const tau = st.glide ? GLIDE_TAU : SMOOTH_TAU;
+      st.velocity += (target - st.velocity) * (1 - Math.exp(-dt / tau));
+      if (st.glide && Math.abs(st.velocity - target) < 2) st.glide = false;
+      if (Math.abs(st.velocity - target) < 0.01) st.velocity = target;
+      st.offset += st.velocity * dt;
+      if (st.velocity !== 0 || target !== 0) busy = true;
+    }
+    if (!st.focused && !st.seek && !st.drag?.active) {
+      const wrapped = ((st.offset % P) + P) % P;
+      if (st.move) st.move.from += wrapped - st.offset;
+      st.offset = wrapped;
+    }
+    const wantMag = cfg.magnify > 0 && st.pointerInside && !st.reduced ? 1 : 0;
+    if (st.mag !== wantMag) {
+      st.mag += (wantMag - st.mag) * (1 - Math.exp(-dt / (wantMag ? 0.12 : 0.25)));
+      if (Math.abs(wantMag - st.mag) < 0.002) st.mag = wantMag;
+      busy = true;
+    }
+    const pu = st.mag > 0 ? pointerU() : null;
+    if (pu !== null) {
+      if (!st.magReady) {
+        st.magU = pu;
+        st.magReady = true;
+      }
+      const next = st.magU + (pu - st.magU) * (1 - Math.exp(-dt / 0.06));
+      if (Math.abs(next - pu) > 0.05) busy = true;
+      st.magU = Math.abs(next - pu) > 0.05 ? next : pu;
+    } else if (st.mag === 0) {
+      st.magReady = false;
+    }
+    render(now);
+    if (busy && st.visible && !st.destroyed) st.raf = requestAnimationFrame(frame);
+  };
+
+  const wake = () => {
+    if (st.raf || st.destroyed || !st.visible) return;
+    st.last = 0;
+    st.raf = requestAnimationFrame(frame);
+  };
+
+  const local = e => {
+    const r = root.getBoundingClientRect();
+    const k = root.offsetWidth ? r.width / root.offsetWidth || 1 : 1;
+    return [(e.clientX - r.left) / k, (e.clientY - r.top) / k];
+  };
+
+  const dragScale = () => {
+    const geo = st.geo;
+    if (!geo) return 1;
+    if (geo.mode === 'orbit') return geo.C / (2 * Math.PI * geo.R * geo.pf);
+    const pu = pointerU();
+    if (pu === null || geo.focus <= 0) return 1;
+    const kf = pu / geo.focusSigma;
+    return 1 / (1 + geo.focus * Math.exp(-kf * kf));
+  };
+
+  const onEnter = e => {
+    st.hovered = true;
+    if (e.pointerType !== 'touch') {
+      st.pointerInside = true;
+      st.pointer = local(e);
+    }
+    wake();
+  };
+
+  const onLeave = () => {
+    st.hovered = false;
+    st.pointerInside = false;
+    wake();
+  };
+
+  const onDown = e => {
+    st.pressedAt = performance.now();
+    if (!config.current.draggable || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const [x, y] = local(e);
+    if (e.pointerType !== 'touch') st.pointer = [x, y];
+    st.drag = { id: e.pointerId, x, y, active: false, samples: [], scale: dragScale(), anchor: 0, offset: 0 };
+  };
+
+  const onMove = e => {
+    const cfg = config.current;
+    if (e.pointerType !== 'touch') {
+      st.pointer = local(e);
+      st.pointerInside = true;
+    }
+    const d = st.drag;
+    if (d && e.pointerId === d.id) {
+      const [x, y] = local(e);
+      const along = cfg.vertical ? y - d.y : x - d.x;
+      const across = cfg.vertical ? x - d.x : y - d.y;
+      if (!d.active) {
+        if (Math.abs(along) < DRAG_THRESHOLD) return wake();
+        if (Math.abs(across) > Math.abs(along)) {
+          st.drag = null;
+          return wake();
+        }
+        d.active = true;
+        d.anchor = along;
+        d.offset = st.offset;
+        st.move = null;
+        st.seek = null;
+        st.glide = false;
+        st.velocity = 0;
+        try {
+          root.setPointerCapture(e.pointerId);
+        } catch {}
+        root.setAttribute('data-dragging', '');
+      }
+      const next = d.offset - (along - d.anchor) * d.scale;
+      const P = st.period || 1;
+      st.offset = ((next % P) + P) % P;
+      d.offset += st.offset - next;
+      const now = performance.now();
+      d.samples.push([now, along]);
+      while (d.samples.length > 2 && now - d.samples[0][0] > 100) d.samples.shift();
+    }
+    wake();
+  };
+
+  const endDrag = (e, cancelled) => {
+    const d = st.drag;
+    if (!d || e.pointerId !== d.id) return;
+    st.drag = null;
+    if (!d.active) return;
+    root.removeAttribute('data-dragging');
+    try {
+      root.releasePointerCapture(e.pointerId);
+    } catch {}
+    const cfg = config.current;
+    const now = performance.now();
+    st.suppressUntil = now + 400;
+    let v = 0;
+    const s = d.samples;
+    if (!cancelled && s.length > 1) {
+      const [t0, a0] = s[0];
+      const [t1, a1] = s[s.length - 1];
+      if (t1 > t0 && now - t1 < 80) v = clamp((-(a1 - a0) / (t1 - t0)) * 1000 * d.scale, -MAX_FLING, MAX_FLING);
+    }
+    if (cfg.step && !st.reduced) {
+      const target = nearestSnap(st.offset + v * 0.35);
+      startMove(target, clamp(0.3 + Math.abs(target - st.offset) / 1800, 0.3, 0.8));
+      st.velocity = 0;
+    } else {
+      st.velocity = v;
+      st.glide = Math.abs(v) > 30;
+    }
+    wake();
+  };
+
+  const onUp = e => endDrag(e, false);
+  const onCancel = e => endDrag(e, true);
+
+  const onClick = e => {
+    if (performance.now() < st.suppressUntil) {
+      e.preventDefault();
+      e.stopPropagation();
+      st.suppressUntil = 0;
+    }
+  };
+
+  const onDragStart = e => {
+    if (config.current.draggable) e.preventDefault();
+  };
+
+  const onFocusIn = e => {
+    const target = e.target;
+    if (performance.now() - st.pressedAt < 800) return;
+    st.focused = true;
+    const it = st.items.find(item => item.el.contains(target));
+    if (it && st.geo) {
+      const u = -st.offset - st.geo.lead + it.center - st.length / 2;
+      const comfortable = st.geo.mode === 'orbit' ? 1 : Math.max(0, st.length / 2 - it.size);
+      if (Math.abs(u) > comfortable) {
+        st.move = null;
+        st.seek = { from: st.offset, delta: u, t: 0, dur: clamp(0.35 + Math.abs(u) / 2000, 0.35, 0.8) };
+      }
+    }
+    wake();
+  };
+
+  const onFocusOut = e => {
+    if (root.contains(e.relatedTarget)) return;
+    st.focused = false;
+    wake();
+  };
+
+  const onRootScroll = () => {
+    if (root.scrollLeft || root.scrollTop) {
+      root.scrollLeft = 0;
+      root.scrollTop = 0;
+    }
+  };
+
+  const onScroll = () => {
+    const now = performance.now();
+    const y = window.scrollY;
+    if (st.scrollT && now > st.scrollT) {
+      const v = ((y - st.scrollY) / (now - st.scrollT)) * 1000;
+      st.scrollVel += (clamp(v, -6000, 6000) - st.scrollVel) * 0.5;
+    }
+    st.scrollY = y;
+    st.scrollT = now;
+    if (config.current.scrollBoost > 0) wake();
+  };
+
+  const onMotion = () => {
+    st.reduced = !!query?.matches;
+    wake();
+  };
+
+  root.addEventListener('pointerenter', onEnter);
+  root.addEventListener('pointerleave', onLeave);
+  root.addEventListener('pointerdown', onDown);
+  root.addEventListener('pointermove', onMove);
+  root.addEventListener('pointerup', onUp);
+  root.addEventListener('pointercancel', onCancel);
+  root.addEventListener('lostpointercapture', onCancel);
+  root.addEventListener('click', onClick, true);
+  root.addEventListener('dragstart', onDragStart);
+  root.addEventListener('focusin', onFocusIn);
+  root.addEventListener('focusout', onFocusOut);
+  root.addEventListener('scroll', onRootScroll);
+  window.addEventListener('scroll', onScroll, { passive: true });
+  query?.addEventListener?.('change', onMotion);
+
+  let resizeObserver = null;
+  const observed = new Set();
+  const refresh = () => {
+    collect();
+    measure();
+    if (resizeObserver) {
+      const first = track.children[0];
+      for (const el of [root, first]) {
+        if (el && !observed.has(el)) {
+          resizeObserver.observe(el);
+          observed.add(el);
+        }
+      }
+    }
+    st.last = 0;
+    if (st.raf) cancelAnimationFrame(st.raf);
+    st.raf = 0;
+    if (st.geo && st.period > 0) frame(performance.now());
+  };
+
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(() => {
+      measure();
+      if (st.geo && st.period > 0) render(performance.now());
+      wake();
+    });
+  } else {
+    window.addEventListener('resize', refresh);
+  }
+
+  let intersection = null;
+  if (typeof IntersectionObserver !== 'undefined') {
+    intersection = new IntersectionObserver(
+      entries => {
+        const entry = entries[entries.length - 1];
+        st.visible = entry.isIntersecting;
+        if (st.visible) wake();
+      },
+      { threshold: 0.1 }
+    );
+    intersection.observe(root);
+  }
+
+  const onVisibility = () => {
+    if (!document.hidden) wake();
+  };
+  document.addEventListener('visibilitychange', onVisibility);
+
+  const destroy = () => {
+    st.destroyed = true;
+    if (st.raf) cancelAnimationFrame(st.raf);
+    root.removeEventListener('pointerenter', onEnter);
+    root.removeEventListener('pointerleave', onLeave);
+    root.removeEventListener('pointerdown', onDown);
+    root.removeEventListener('pointermove', onMove);
+    root.removeEventListener('pointerup', onUp);
+    root.removeEventListener('pointercancel', onCancel);
+    root.removeEventListener('lostpointercapture', onCancel);
+    root.removeEventListener('click', onClick, true);
+    root.removeEventListener('dragstart', onDragStart);
+    root.removeEventListener('focusin', onFocusIn);
+    root.removeEventListener('focusout', onFocusOut);
+    root.removeEventListener('scroll', onRootScroll);
+    window.removeEventListener('scroll', onScroll);
+    window.removeEventListener('resize', refresh);
+    document.removeEventListener('visibilitychange', onVisibility);
+    query?.removeEventListener?.('change', onMotion);
+    resizeObserver?.disconnect();
+    intersection?.disconnect();
+  };
+
+  return { refresh, wake, destroy, state: st };
+};
+
+export const LogoLoop = memo(
+  ({
+    logos,
+    speed = 120,
+    direction = 'left',
+    width = '100%',
+    logoHeight = 28,
+    gap = 32,
+    pauseOnHover,
+    hoverSpeed,
+    fadeOut = true,
+    fadeOutWidth = 0.12,
+    scaleOnHover = false,
+    layout = 'line',
+    bend = 0.5,
+    focus = 0,
+    magnify = 0,
+    tiltX = 0,
+    tiltY = 0,
+    step = false,
+    muted = 0,
+    labels = 'none',
+    draggable = true,
+    scrollBoost = 0,
+    intro = true,
+    renderItem,
+    ariaLabel = 'Partner logos',
+    className,
+    style
+  }) => {
+    const rootRef = useRef(null);
+    const trackRef = useRef(null);
+    const engineRef = useRef(null);
+    const [{ copies, primary }, setLayout] = useState({ copies: 3, primary: 1 });
+    const [introPending] = useState(intro);
+
+    const vertical = direction === 'up' || direction === 'down';
+    const config = useRef(null);
+    config.current = {
+      speed,
+      dirSign: (vertical ? direction === 'up' : direction !== 'right') ? 1 : -1,
+      hoverValue: hoverSpeed !== undefined ? hoverSpeed : pauseOnHover === false ? undefined : 0,
+      vertical,
+      layout,
+      bend,
+      focus,
+      magnify,
+      tiltX,
+      tiltY,
+      step,
+      draggable,
+      scrollBoost,
+      intro,
+      scaleOnHover,
+      labels,
+      links: logos.some(item => item.href)
+    };
+
+    useIsomorphicLayoutEffect(() => {
+      const engine = createEngine(rootRef.current, trackRef.current, config, setLayout);
+      engineRef.current = engine;
+      return () => {
+        engine.destroy();
+        engineRef.current = null;
+      };
+    }, []);
+
+    useIsomorphicLayoutEffect(() => {
+      engineRef.current?.refresh();
+    }, [
+      copies,
+      primary,
+      logos,
+      vertical,
+      logoHeight,
+      gap,
+      labels,
+      layout,
+      bend,
+      focus,
+      magnify,
+      tiltX,
+      tiltY,
+      scaleOnHover
+    ]);
+
+    useEffect(() => {
+      engineRef.current?.wake();
+    });
+
+    const lists = useMemo(
+      () =>
+        Array.from({ length: copies }, (_, copyIndex) => {
+          const isPrimary = copyIndex === primary;
+          return (
+            <ul className="logoloop__list" key={copyIndex} role="list" aria-hidden={isPrimary ? undefined : true}>
+              {logos.map((item, itemIndex) => {
+                const key = `${copyIndex}-${itemIndex}`;
+                const isNode = 'node' in item;
+                const visual = renderItem ? (
+                  renderItem(item, key)
+                ) : isNode ? (
+                  <span className="logoloop__node" aria-hidden={!!item.href && !item.ariaLabel}>
+                    {item.node}
+                  </span>
+                ) : (
+                  <img
+                    src={item.src}
+                    srcSet={item.srcSet}
+                    sizes={item.sizes}
+                    width={item.width}
+                    height={item.height}
+                    alt={item.alt ?? ''}
+                    title={item.title}
+                    loading="lazy"
+                    decoding="async"
+                    draggable={false}
+                  />
+                );
+                const text = (labels === 'inline' || labels === 'below') && item.title ? item.title : null;
+                const inner = (
+                  <>
+                    {visual}
+                    {text && (
+                      <span className="logoloop__label" aria-hidden={!isNode && !!item.alt}>
+                        {text}
+                      </span>
+                    )}
+                  </>
+                );
+                const name = isNode ? (item.ariaLabel ?? item.title) : (item.alt ?? item.title);
+                return (
+                  <li
+                    className="logoloop__item"
+                    key={key}
+                    role="listitem"
+                    data-color={item.hoverColor ? '' : undefined}
+                    style={item.hoverColor ? { '--logoloop-item-color': item.hoverColor } : undefined}
+                  >
+                    {item.href ? (
+                      <a
+                        className="logoloop__content"
+                        href={item.href}
+                        aria-label={name || 'logo link'}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        draggable={false}
+                        tabIndex={isPrimary ? undefined : -1}
+                      >
+                        {inner}
+                      </a>
+                    ) : (
+                      <div className="logoloop__content">{inner}</div>
+                    )}
+                    {labels === 'hover' && item.title && (
+                      <span className="logoloop__tip" aria-hidden="true">
+                        {item.title}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          );
+        }),
+      [copies, primary, logos, renderItem, labels]
+    );
+
+    const mask = fadeOut ? fadeMask(fadeOutWidth, vertical) : undefined;
+    const amount = clamp(muted, 0, 1);
+
+    const containerStyle = {
+      width: vertical
+        ? toCssLength(width) === '100%'
+          ? undefined
+          : toCssLength(width)
+        : (toCssLength(width) ?? '100%'),
+      '--logoloop-gap': `${gap}px`,
+      '--logoloop-logoHeight': `${logoHeight}px`,
+      ...(amount > 0 && {
+        '--logoloop-gray': Math.min(1, amount * 2).toFixed(3),
+        '--logoloop-dim': (1 - amount * 0.6).toFixed(3)
+      }),
+      ...(mask && { WebkitMaskImage: mask, maskImage: mask }),
+      ...style
+    };
+
+    const rootClassName = [
+      'logoloop',
+      vertical ? 'logoloop--vertical' : 'logoloop--horizontal',
+      scaleOnHover && 'logoloop--scale-hover',
+      className
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    return (
+      <div
+        ref={rootRef}
+        className={rootClassName}
+        style={containerStyle}
+        role="region"
+        aria-label={ariaLabel}
+        data-intro={introPending ? '' : undefined}
+        data-draggable={draggable ? '' : undefined}
+        data-muted={amount > 0 ? '' : undefined}
+        data-labels={labels !== 'none' ? labels : undefined}
+      >
+        <div className="logoloop__track" ref={trackRef}>
+          {lists}
+        </div>
+      </div>
+    );
+  }
+);
+
+LogoLoop.displayName = 'LogoLoop';
+
+export default LogoLoop;
+
+```
+
+### Component CSS
+```css
+.logoloop {
+  --logoloop-gap: 32px;
+  --logoloop-logoHeight: 28px;
+  --logoloop-pad: 0px;
+  position: relative;
+  overflow: hidden;
+  overflow: clip;
+  padding-top: var(--logoloop-pad);
+  padding-bottom: var(--logoloop-pad);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.logoloop--vertical {
+  display: inline-block;
+  height: 100%;
+  padding: 0 var(--logoloop-pad);
+}
+
+.logoloop[data-draggable] {
+  cursor: grab;
+  touch-action: pan-y pinch-zoom;
+}
+
+.logoloop--vertical[data-draggable] {
+  touch-action: pan-x pinch-zoom;
+}
+
+.logoloop[data-dragging],
+.logoloop[data-dragging] * {
+  cursor: grabbing;
+}
+
+.logoloop__track {
+  position: relative;
+  z-index: 0;
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.logoloop--vertical .logoloop__track {
+  flex-direction: column;
+  width: 100%;
+  height: max-content;
+}
+
+.logoloop__list {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.logoloop--vertical .logoloop__list {
+  flex-direction: column;
+}
+
+.logoloop__item {
+  position: relative;
+  flex: 0 0 auto;
+  margin-right: var(--logoloop-gap);
+  font-size: var(--logoloop-logoHeight);
+  line-height: 1;
+}
+
+.logoloop--vertical .logoloop__item {
+  margin-right: 0;
+  margin-bottom: var(--logoloop-gap);
+}
+
+.logoloop[data-intro] .logoloop__item {
+  opacity: 0;
+}
+
+.logoloop__content {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--logoloop-logoHeight) * 0.3);
+  border-radius: 4px;
+  color: inherit;
+  text-decoration: none;
+  transition:
+    opacity 0.35s ease,
+    filter 0.35s ease,
+    color 0.35s ease;
+}
+
+.logoloop[data-labels='below'] .logoloop__content {
+  flex-direction: column;
+  gap: calc(var(--logoloop-logoHeight) * 0.22);
+}
+
+.logoloop__content:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.logoloop__node {
+  display: inline-flex;
+  align-items: center;
+}
+
+.logoloop__item img {
+  display: block;
+  width: auto;
+  height: var(--logoloop-logoHeight);
+  object-fit: contain;
+  image-rendering: -webkit-optimize-contrast;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
+.logoloop__node,
+.logoloop__item img {
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.logoloop--scale-hover .logoloop__item:hover img,
+.logoloop--scale-hover .logoloop__item:hover .logoloop__node {
+  transform: scale(1.2);
+}
+
+.logoloop__label {
+  font-size: max(12px, calc(var(--logoloop-logoHeight) * 0.5));
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.logoloop[data-labels='below'] .logoloop__label {
+  font-size: max(11px, calc(var(--logoloop-logoHeight) * 0.26));
+  font-weight: 500;
+  letter-spacing: 0;
+  opacity: 0.72;
+}
+
+.logoloop__tip {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  margin-top: calc(var(--logoloop-logoHeight) * 0.2);
+  font-size: max(11px, calc(var(--logoloop-logoHeight) * 0.26));
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  opacity: 0;
+  translate: -50% 4px;
+  pointer-events: none;
+  transition:
+    opacity 0.25s ease,
+    translate 0.25s ease;
+}
+
+.logoloop--vertical .logoloop__tip {
+  top: 50%;
+  left: 100%;
+  margin-top: 0;
+  margin-left: calc(var(--logoloop-logoHeight) * 0.25);
+  translate: 4px -50%;
+}
+
+.logoloop__item:hover .logoloop__tip,
+.logoloop__item:focus-within .logoloop__tip,
+.logoloop__item[data-active] .logoloop__tip {
+  opacity: 0.8;
+  translate: -50% 0;
+}
+
+.logoloop--vertical .logoloop__item:hover .logoloop__tip,
+.logoloop--vertical .logoloop__item:focus-within .logoloop__tip,
+.logoloop--vertical .logoloop__item[data-active] .logoloop__tip {
+  translate: 0 -50%;
+}
+
+.logoloop[data-muted] .logoloop__content {
+  filter: grayscale(var(--logoloop-gray, 1));
+  opacity: var(--logoloop-dim, 0.5);
+}
+
+.logoloop[data-muted] .logoloop__item:hover .logoloop__content,
+.logoloop[data-muted] .logoloop__item:focus-within .logoloop__content,
+.logoloop[data-muted] .logoloop__item[data-active] .logoloop__content {
+  filter: none;
+  opacity: 1;
+}
+
+.logoloop__item[data-color]:hover .logoloop__content,
+.logoloop__item[data-color]:focus-within .logoloop__content,
+.logoloop__item[data-color][data-active] .logoloop__content {
+  color: var(--logoloop-item-color);
+}
+
+.logoloop:not([data-muted]) .logoloop__item:not([data-color]) a.logoloop__content:hover {
+  opacity: 0.8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logoloop__content,
+  .logoloop__node,
+  .logoloop__item img,
+  .logoloop__tip {
+    transition: none;
+  }
+}
+
+```
+
+### Integration Instructions
+1. Install any listed dependencies.
+2. Copy the component source into the appropriate directory in the project.
+3. Import the CSS file alongside the component.
+4. Import and render the component using the usage example above as a starting point.
+5. Adjust props as needed for the specific use case — refer to the props table for all available options.
+
+### More from React Bits
+The full library index, including everything reactbits.dev offers, is at https://reactbits.dev/llms.txt — fetch it if this component is not the right fit or the project needs more pieces.
+
+
+
+
+
