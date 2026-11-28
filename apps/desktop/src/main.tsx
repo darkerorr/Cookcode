@@ -9,11 +9,13 @@ import '@fontsource/chakra-petch/700.css';
 import '@cookcode/ui-arc/tokens.css';
 import './styles/app.css';
 import './styles/github.css';
+import './styles/workspace.css';
 import './styles/highlight.css';
 import type { Database } from '@cookcode/database';
 import { AppProvider, bootDatabase } from './state/store';
 import { App } from './App';
 import { GithubProvider } from './state/github';
+import { AgentProvider } from './state/agent';
 import { inDesktopRuntime } from './lib/native';
 
 function Boot() {
@@ -45,7 +47,9 @@ function Boot() {
   return (
     <AppProvider db={db}>
       <GithubProvider>
-        <App />
+        <AgentProvider>
+          <App />
+        </AgentProvider>
       </GithubProvider>
     </AppProvider>
   );

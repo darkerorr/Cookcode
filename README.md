@@ -7,6 +7,10 @@ Application de bureau pour connecter, découvrir, comparer et utiliser les modè
 ## Ce que fait CookCode aujourd’hui
 
 - **Vue d’ensemble** : fournisseurs, modèles, requêtes IA mesurées localement, GitHub, conversations et activité récentes ; uniquement des données réelles, états vides sinon.
+- **Espace de développement** : ouvrez un dossier de code (sélecteur natif), explorez-le avec le statut Git, éditez avec coloration et numéros de ligne, comparez avec la dernière version validée, lancez des commandes sans shell après confirmation. Un **agent de code** planifie, lit les fichiers, propose des modifications en diff et des commandes : rien n’est écrit ni exécuté sans votre accord (voir [docs/WORKSPACE.md](docs/WORKSPACE.md)).
+- **Projets** : dossier local, dépôts GitHub, modèle par défaut, notes, tâches de l’agent et conversations rattachées.
+- **Statistiques et Activité** calculées sur vos requêtes et actions réelles ; estimation de coût seulement avec prix publiés et tokens rapportés.
+- **Recherche globale** (Ctrl/⌘ K) : vues, actions, conversations, projets, fournisseurs, modèles.
 - **Logos officiels** des fournisseurs, issus de leurs pages de marque (voir `packages/brand/README.md`).
 
 - **16 fournisseurs préconfigurés** (OpenRouter, OpenAI, Anthropic, Google Gemini, NVIDIA NIM, Hugging Face, Mistral, DeepSeek, Groq, Together, Cerebras, Fireworks, Perplexity, Cohere, Ollama, LM Studio) et **fournisseurs personnalisés** (toute URL compatible OpenAI, Anthropic ou Gemini).
@@ -46,9 +50,11 @@ packages/chat-engine  Contexte, streaming, annulation, comparaison
 packages/theme-engine Thèmes et préférences d’apparence
 packages/brand        Logos officiels et registre des marques
 packages/github       Client de l’API GitHub
+packages/code-execution  Accès aux dossiers de code (interface, diff, double de test)
+packages/code-agent   Agent de code par actions validées
 packages/ui-effects   Composants React Bits (licence propre, voir ci-dessous)
 packages/ui-arc       Composants Arc UI gratuits (MIT)
-docs/                 Architecture, sécurité, fournisseurs, base, design, dev, releases
+docs/                 Architecture, sécurité, espace de développement, fournisseurs, base, design, dev, releases
 ```
 
 ## Licences

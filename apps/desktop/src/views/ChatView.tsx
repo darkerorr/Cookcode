@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Conversation, StoredMessage } from '@cookcode/database';
+import type { Conversation, Project, StoredMessage } from '@cookcode/database';
 import { ERROR_KIND_LABELS, type GenerationParams, type ProviderErrorKind } from '@cookcode/shared';
 import { useApp } from '../state/store';
 import { Button, Dialog, Empty, Field, Icon, ProviderMark, relativeTime } from '../components/ui';
@@ -262,6 +262,9 @@ export function Composer({ disabled, busy, onSend, onStop, placeholder }: { disa
 function SettingsDialog({ conversation, onClose, onSaved }: { conversation: Conversation; onClose(): void; onSaved(): void }) {
   const { db } = useApp();
   const [system, setSystem] = useState(conversation.systemPrompt ?? '');
+  const [projectId, setProjectId] = useState(conversation.projectId ?? '');
+  const [projects, setProjects] = useState<Project[]>([]);
+  useEffect(() => void db.projects.list(conversation.workspaceId).then(setProjects), [db, conversation.workspaceId]);
   const [params, setParams] = useState<GenerationParams>(conversation.params);
   const num = (v: string) => (v.trim() === '' ? undefined : Number(v));
   const valid =
@@ -270,6 +273,14 @@ function SettingsDialog({ conversation, onClose, onSaved }: { conversation: Conv
     (params.maxTokens === undefined || (Number.isInteger(params.maxTokens) && params.maxTokens > 0));
   return (
     <Dialog title="Paramètres de la conversation" onClose={onClose}>
+      <Field label="Projet" hint="Rattache la conversation à un projet (visible dans la fiche du projet).">
+        {id => (
+          <select id={id} value={projectId} onChange={e => setProjectId(e.target.value)}>
+            <option value="">Aucun projet</option>
+            {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        )}
+      </Field>
       <Field label="Instructions système" hint="Envoyées en tête de chaque requête de cette conversation.">
         {id => <textarea id={id} rows={4} value={system} onChange={e => setSystem(e.target.value)} />}
       </Field>
@@ -291,7 +302,7 @@ function SettingsDialog({ conversation, onClose, onSaved }: { conversation: Conv
           disabled={!valid}
           onClick={async () => {
             const clean = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && !Number.isNaN(v)));
-            await db.conversations.update(conversation.id, { systemPrompt: system, params: clean });
+            await db.conversations.update(conversation.id, { systemPrompt: system, params: clean, projectId });
             onSaved();
             onClose();
           }}

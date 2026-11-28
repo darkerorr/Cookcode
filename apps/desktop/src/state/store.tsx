@@ -17,7 +17,7 @@ import {
 import { ProviderError, UNKNOWN_CAPABILITIES, type ProviderConfig } from '@cookcode/shared';
 import { nativeExecutor, nativeTransport, secureStore, type BindingStatus } from '../lib/native';
 
-export type ViewId = 'home' | 'chat' | 'compare' | 'models' | 'providers' | 'github' | 'appearance' | 'privacy';
+export type ViewId = 'home' | 'workspace' | 'chat' | 'compare' | 'models' | 'projects' | 'providers' | 'github' | 'analytics' | 'activity' | 'appearance' | 'privacy';
 
 export interface Toast {
   id: number;
@@ -131,6 +131,11 @@ export function AppProvider({ db, children }: { db: Database; children: ReactNod
       try {
         const outcome = await syncProviderModels(db, nativeTransport, p, trigger);
         await reloadModels();
+        void db.activity.record(
+          outcome.ok
+            ? { source: 'provider', kind: 'provider.synced', title: `${p.name} : ${outcome.diff.total} modèle(s) synchronisé(s)`, ...(outcome.diff.added || outcome.diff.removed ? { detail: `+${outcome.diff.added} / −${outcome.diff.removed}` } : {}), refType: 'provider', refId: p.id }
+            : { source: 'provider', kind: 'provider.sync_failed', title: `${p.name} : échec de synchronisation`, detail: outcome.error.message, refType: 'provider', refId: p.id },
+        ).catch(() => undefined);
         if (trigger !== 'auto') {
           if (outcome.ok) {
             const { total, added, removed } = outcome.diff;
@@ -211,6 +216,7 @@ export function AppProvider({ db, children }: { db: Database; children: ReactNod
         throw e;
       }
       await reloadProviders();
+      void db.activity.record({ source: 'provider', kind: 'provider.added', title: `Fournisseur ajouté : ${config.name}`, refType: 'provider', refId: config.id }).catch(() => undefined);
       if (config.discovery.mode === 'auto') await syncProvider(config.id, 'setup');
       else notify(`${config.name} ajouté. Ajoutez maintenant les identifiants de modèles.`, 'success');
     },
@@ -232,6 +238,7 @@ export function AppProvider({ db, children }: { db: Database; children: ReactNod
       const p = providers.find(x => x.id === id);
       await secureStore.unbind(id);
       await db.providers.delete(id);
+      void db.activity.record({ source: 'provider', kind: 'provider.removed', title: `Fournisseur supprimé : ${p?.name ?? id}` }).catch(() => undefined);
       await Promise.all([reloadProviders(), reloadModels()]);
       notify(`${p?.name ?? 'Fournisseur'} supprimé, clé retirée du trousseau.`, 'success');
     },
@@ -324,6 +331,7 @@ export function bootDatabase(): Promise<Database> {
   boot ??= (async () => {
     const db = await openDatabase(nativeExecutor);
     await db.messages.recoverInterrupted();
+    await db.agentTasks.recoverInterrupted();
     return db;
   })();
   boot.catch(() => {

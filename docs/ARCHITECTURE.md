@@ -24,10 +24,12 @@
 │ net.rs      HTTP (reqwest/rustls), injection d’auth, streaming   │
 │ db.rs       rusqlite, transactions                               │
 │ urlcheck.rs règles d’URL (miroir de packages/shared/src/url.ts)  │
+│ workspace.rs dossiers autorisés, lecture/écriture confinées      │
+│ exec.rs     commandes sans shell confirmées, Git lecture seule   │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
-Paquets ajoutés : `@cookcode/github` (client REST GitHub sur le même transport natif ; le jeton est lié à `api.github.com`), `@cookcode/ui-arc` (Arc UI MIT). Voir `docs/AUDIT.md` pour la cartographie complète des modules.
+Paquets ajoutés : `@cookcode/github` (client REST GitHub sur le même transport natif ; le jeton est lié à `api.github.com`), `@cookcode/ui-arc` (Arc UI MIT), `@cookcode/code-execution` (interface `WorkspaceAccess`, diff, double de test en mémoire) et `@cookcode/code-agent` (agent de code par protocole d’actions ; voir `docs/WORKSPACE.md`). Voir `docs/AUDIT.md` pour la cartographie complète des modules.
 
 Dépendances entre paquets (aucun cycle) :
 
@@ -36,6 +38,7 @@ shared ← providers ← model-registry → database → shared
              ↑             ↑
          chat-engine ──────┘ (+ database)
 github → providers, shared
+code-agent → code-execution, providers
 theme-engine, ui-effects, ui-arc : autonomes
 ```
 

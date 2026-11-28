@@ -96,6 +96,18 @@ export interface ProviderUsage {
   lastUsedAt: string;
 }
 
+export interface ModelUsage {
+  providerId?: string;
+  providerName: string;
+  modelId: string;
+  requests: number;
+  errors: number;
+  requestsWithTokens: number;
+  inputTokens: number;
+  outputTokens: number;
+  avgLatencyMs?: number;
+}
+
 export class UsageRepository {
   constructor(private readonly db: SqlExecutor) {}
 
@@ -131,6 +143,49 @@ export class UsageRepository {
         ...(providerId && { providerId }),
         ...(avg !== undefined && { avgLatencyMs: Math.round(avg) }),
       };
+    });
+  }
+
+  /** Requests per model with reported tokens (for estimates that need published prices). */
+  async byModel(sinceIso?: string): Promise<ModelUsage[]> {
+    const rows = await this.db.select<Record<string, unknown>>(
+      `SELECT provider_id, provider_name, model_id, COUNT(*) AS requests, SUM(status = 'error') AS errors,
+              AVG(CASE WHEN status = 'success' THEN latency_ms END) AS avg_latency,
+              SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens,
+              SUM(input_tokens IS NOT NULL OR output_tokens IS NOT NULL) AS with_tokens
+       FROM usage_events ${sinceIso ? 'WHERE created_at >= ?' : ''}
+       GROUP BY provider_id, provider_name, model_id ORDER BY requests DESC`,
+      sinceIso ? [sinceIso] : [],
+    );
+    return rows.map(r => {
+      const providerId = optStr(r.provider_id);
+      const avg = optNum(r.avg_latency);
+      return {
+        providerName: String(r.provider_name),
+        modelId: String(r.model_id),
+        requests: Number(r.requests),
+        errors: Number(r.errors ?? 0),
+        requestsWithTokens: Number(r.with_tokens ?? 0),
+        inputTokens: Number(r.input_tokens ?? 0),
+        outputTokens: Number(r.output_tokens ?? 0),
+        ...(providerId && { providerId }),
+        ...(avg !== undefined && { avgLatencyMs: Math.round(avg) }),
+      };
+    });
+  }
+
+  /** Requests per UTC day over the last `days` days (days without requests included as 0). */
+  async byDay(days: number, now = new Date()): Promise<Array<{ day: string; requests: number; errors: number }>> {
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (days - 1)));
+    const rows = await this.db.select<Record<string, unknown>>(
+      `SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS requests, SUM(status = 'error') AS errors
+       FROM usage_events WHERE created_at >= ? GROUP BY day`,
+      [start.toISOString()],
+    );
+    const byDay = new Map(rows.map(r => [String(r.day), { requests: Number(r.requests), errors: Number(r.errors ?? 0) }]));
+    return Array.from({ length: days }, (_, i) => {
+      const day = new Date(start.getTime() + i * 86_400_000).toISOString().slice(0, 10);
+      return { day, ...(byDay.get(day) ?? { requests: 0, errors: 0 }) };
     });
   }
 

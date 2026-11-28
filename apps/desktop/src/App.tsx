@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Boxes, Columns2, GitBranch, House, MessageSquare, Palette, PanelLeftClose, PanelLeftOpen, PlugZap, ShieldCheck } from 'lucide-react';
+import { Activity, BarChart3, Boxes, Code2, Columns2, FolderKanban, GitBranch, House, MessageSquare, Palette, PanelLeftClose, PanelLeftOpen, PlugZap, Search, ShieldCheck } from 'lucide-react';
 import { HomeView } from './views/HomeView';
 import { ChatView } from './views/ChatView';
 import { CompareView } from './views/CompareView';
@@ -8,6 +8,12 @@ import { ProvidersView } from './views/ProvidersView';
 import { AppearanceView } from './views/AppearanceView';
 import { PrivacyView } from './views/PrivacyView';
 import { GithubView } from './views/github/GithubView';
+import { WorkspaceView } from './views/workspace/WorkspaceView';
+import { ProjectsView } from './views/ProjectsView';
+import { AnalyticsView } from './views/AnalyticsView';
+import { ActivityView } from './views/ActivityView';
+import { CommandPalette } from './components/CommandPalette';
+import { useAgents } from './state/agent';
 import { useApp, type ViewId } from './state/store';
 import { useGithub } from './state/github';
 import { Icon } from './components/ui';
@@ -23,6 +29,14 @@ const ICON = { size: 17, strokeWidth: 1.8, 'aria-hidden': true } as const;
 const SECTIONS: Array<{ title?: string; items: NavItem[] }> = [
   { items: [{ id: 'home', label: 'Vue d’ensemble', icon: <House {...ICON} /> }] },
   {
+    title: 'Développement',
+    items: [
+      { id: 'workspace', label: 'Espace de développement', icon: <Code2 {...ICON} /> },
+      { id: 'projects', label: 'Projets', icon: <FolderKanban {...ICON} /> },
+      { id: 'github', label: 'GitHub', icon: <GitBranch {...ICON} /> },
+    ],
+  },
+  {
     title: 'Studio IA',
     items: [
       { id: 'chat', label: 'Chat', icon: <MessageSquare {...ICON} /> },
@@ -30,11 +44,12 @@ const SECTIONS: Array<{ title?: string; items: NavItem[] }> = [
       { id: 'models', label: 'Modèles', icon: <Boxes {...ICON} /> },
     ],
   },
+  { title: 'Connexions', items: [{ id: 'providers', label: 'Fournisseurs', icon: <PlugZap {...ICON} /> }] },
   {
-    title: 'Connexions',
+    title: 'Suivi',
     items: [
-      { id: 'providers', label: 'Fournisseurs', icon: <PlugZap {...ICON} /> },
-      { id: 'github', label: 'GitHub', icon: <GitBranch {...ICON} /> },
+      { id: 'analytics', label: 'Statistiques', icon: <BarChart3 {...ICON} /> },
+      { id: 'activity', label: 'Activité', icon: <Activity {...ICON} /> },
     ],
   },
   {
@@ -46,11 +61,15 @@ const SECTIONS: Array<{ title?: string; items: NavItem[] }> = [
   },
 ];
 
+export const ALL_VIEWS = SECTIONS.flatMap(s => s.items);
+
 const COLLAPSE_KEY = 'ui.sidebarCollapsed';
 
 function Sidebar() {
   const { view, setView, providers, models, db } = useApp();
   const { account } = useGithub();
+  const { live } = useAgents();
+  const waiting = Object.values(live).filter(t => t.record.status === 'waiting_approval').length;
   const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
@@ -75,6 +94,11 @@ function Sidebar() {
         <img src="/cookcode-mark.svg" alt="" width={28} height={28} />
         <span className="sidebar__name">CookCode</span>
       </div>
+      <button type="button" className="navitem sidebar__search" onClick={() => window.dispatchEvent(new Event('cookcode:palette'))} aria-label="Rechercher (Ctrl+K)" {...(collapsed && { 'data-tooltip': 'Rechercher (Ctrl+K)', 'data-tooltip-side': 'right' })}>
+        <Search {...ICON} />
+        <span className="navitem__label">Rechercher</span>
+        <kbd className="navitem__kbd">Ctrl K</kbd>
+      </button>
       <div className="sidebar__sections">
         {SECTIONS.map((section, i) => (
           <div className="sidebar__section" key={section.title ?? i}>
@@ -94,6 +118,7 @@ function Sidebar() {
                     <span className="navitem__label">{item.label}</span>
                     {counts[item.id] ? <span className="navitem__count">{counts[item.id]}</span> : null}
                     {item.id === 'github' && account && <span className="navitem__dot" aria-label="Connecté" />}
+                    {item.id === 'workspace' && waiting > 0 && <span className="navitem__badge" aria-label={`${waiting} tâche(s) en attente d’approbation`}>{waiting}</span>}
                   </button>
                 </li>
               ))}
@@ -116,6 +141,10 @@ export function App() {
       <Sidebar />
       <main className="stage" id="main">
         {view === 'home' && <HomeView />}
+        {view === 'workspace' && <WorkspaceView />}
+        {view === 'projects' && <ProjectsView />}
+        {view === 'analytics' && <AnalyticsView />}
+        {view === 'activity' && <ActivityView />}
         {view === 'chat' && <ChatView />}
         {view === 'compare' && <CompareView />}
         {view === 'models' && <ModelsView />}
@@ -124,6 +153,7 @@ export function App() {
         {view === 'appearance' && <AppearanceView />}
         {view === 'privacy' && <PrivacyView />}
       </main>
+      <CommandPalette views={ALL_VIEWS} />
       <div className="toasts" role="status" aria-live="polite">
         {toasts.map(t => (
           <div key={t.id} className={`toast toast--${t.tone}`}>

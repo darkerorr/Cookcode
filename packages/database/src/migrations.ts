@@ -254,6 +254,55 @@ CREATE INDEX idx_usage_created ON usage_events (created_at DESC);
 CREATE INDEX idx_usage_provider ON usage_events (provider_id, created_at DESC);
 `,
   },
+  {
+    version: 3,
+    name: 'projects_workspaces_agent_tasks',
+    sql: /* sql */ `
+-- Projects gain a local folder (native workspace id, never a raw path) and defaults.
+ALTER TABLE projects ADD COLUMN workspace_ref TEXT;
+ALTER TABLE projects ADD COLUMN default_provider_id TEXT REFERENCES providers (id) ON DELETE SET NULL;
+ALTER TABLE projects ADD COLUMN default_model_id TEXT;
+
+CREATE TABLE project_notes (
+  id         TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+  content    TEXT NOT NULL CHECK (length(content) > 0),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX idx_project_notes ON project_notes (project_id, updated_at DESC);
+
+-- Coding-agent tasks. Provider and model are snapshots: history stays readable.
+CREATE TABLE agent_tasks (
+  id            TEXT PRIMARY KEY,
+  project_id    TEXT REFERENCES projects (id) ON DELETE CASCADE,
+  workspace_ref TEXT NOT NULL,
+  provider_id   TEXT,
+  provider_name TEXT NOT NULL,
+  model_id      TEXT NOT NULL,
+  title         TEXT NOT NULL,
+  prompt        TEXT NOT NULL,
+  status        TEXT NOT NULL CHECK (status IN ('queued', 'planning', 'running', 'waiting_approval', 'completed', 'failed', 'cancelled')),
+  summary       TEXT,
+  error         TEXT,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL,
+  finished_at   TEXT
+);
+CREATE INDEX idx_agent_tasks_workspace ON agent_tasks (workspace_ref, created_at DESC);
+CREATE INDEX idx_agent_tasks_project ON agent_tasks (project_id, created_at DESC);
+
+-- Append-only journal of everything the agent did and every user decision.
+CREATE TABLE agent_events (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id    TEXT NOT NULL REFERENCES agent_tasks (id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL,
+  payload    TEXT NOT NULL CHECK (json_valid(payload)),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX idx_agent_events_task ON agent_events (task_id, id);
+`,
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;

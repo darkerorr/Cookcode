@@ -8,6 +8,7 @@ export * from './repositories/conversations';
 export * from './repositories/workspace';
 export * from './repositories/github';
 export * from './repositories/activity';
+export * from './repositories/agent';
 
 import type { SqlExecutor } from './executor';
 import { migrate } from './migrations';
@@ -18,6 +19,7 @@ import { ConversationRepository, MessageRepository } from './repositories/conver
 import { ProjectRepository, WorkspaceRepository } from './repositories/workspace';
 import { GithubAccountRepository } from './repositories/github';
 import { ActivityRepository, UsageRepository } from './repositories/activity';
+import { AgentTaskRepository, ProjectNoteRepository } from './repositories/agent';
 
 export interface Database {
   executor: SqlExecutor;
@@ -34,6 +36,8 @@ export interface Database {
   github: GithubAccountRepository;
   activity: ActivityRepository;
   usage: UsageRepository;
+  agentTasks: AgentTaskRepository;
+  notes: ProjectNoteRepository;
 }
 
 /** Migrates the schema and returns the repository set. */
@@ -54,5 +58,7 @@ export async function openDatabase(executor: SqlExecutor): Promise<Database> {
     github: new GithubAccountRepository(executor),
     activity: new ActivityRepository(executor),
     usage: new UsageRepository(executor),
+    agentTasks: new AgentTaskRepository(executor),
+    notes: new ProjectNoteRepository(executor),
   };
 }

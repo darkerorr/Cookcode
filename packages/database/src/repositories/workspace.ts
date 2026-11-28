@@ -25,6 +25,10 @@ export interface Project {
   color?: string;
   status: ProjectStatus;
   repositories: string[];
+  /** Native workspace id of the project's local folder. */
+  workspaceRef?: string;
+  defaultProviderId?: string;
+  defaultModelId?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -90,6 +94,9 @@ export class ProjectRepository {
     return rows.map(r => {
       const description = optStr(r.description);
       const color = optStr(r.color);
+      const workspaceRef = optStr(r.workspace_ref);
+      const defaultProviderId = optStr(r.default_provider_id);
+      const defaultModelId = optStr(r.default_model_id);
       let repositories: string[] = [];
       try {
         repositories = (JSON.parse(String(r.repos ?? '[]')) as unknown[]).filter((x): x is string => typeof x === 'string').sort();
@@ -106,8 +113,17 @@ export class ProjectRepository {
         updatedAt: String(r.updated_at),
         ...(description && { description }),
         ...(color && { color }),
+        ...(workspaceRef && { workspaceRef }),
+        ...(defaultProviderId && { defaultProviderId }),
+        ...(defaultModelId && { defaultModelId }),
       };
     });
+  }
+
+  async get(id: string): Promise<Project | undefined> {
+    const [row] = await this.db.select<{ workspace_id: string }>('SELECT workspace_id FROM projects WHERE id = ?', [id]);
+    if (!row) return undefined;
+    return (await this.list(row.workspace_id)).find(p => p.id === id);
   }
 
   async create(workspaceId: string, input: { name: string; description?: string; color?: string }): Promise<string> {
@@ -122,7 +138,10 @@ export class ProjectRepository {
     return id;
   }
 
-  async update(id: string, patch: { name?: string; description?: string; status?: ProjectStatus }): Promise<void> {
+  async update(
+    id: string,
+    patch: { name?: string; description?: string; status?: ProjectStatus; workspaceRef?: string | null; defaultProviderId?: string | null; defaultModelId?: string | null },
+  ): Promise<void> {
     const sets: string[] = [];
     const params: Array<string | null> = [];
     if (patch.name !== undefined) {
@@ -137,6 +156,12 @@ export class ProjectRepository {
     if (patch.status !== undefined) {
       sets.push('status = ?');
       params.push(patch.status);
+    }
+    for (const [key, col] of [['workspaceRef', 'workspace_ref'], ['defaultProviderId', 'default_provider_id'], ['defaultModelId', 'default_model_id']] as const) {
+      if (patch[key] !== undefined) {
+        sets.push(`${col} = ?`);
+        params.push(patch[key] || null);
+      }
     }
     sets.push('updated_at = ?');
     params.push(new Date().toISOString());

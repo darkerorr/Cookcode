@@ -33,6 +33,17 @@ Contraintes `CHECK` sur les énumérations, la validité JSON et les URL ; index
 
 `conversations` reçoit `workspace_id` (défaut `ws_default`) et `project_id`. SQLite ne permettant pas d’ajouter une clé étrangère à une table existante, un déclencheur supprime les conversations d’un espace supprimé.
 
+## Version 3
+
+| Changement | Contenu |
+|---|---|
+| `projects` | + `workspace_ref` (dossier local autorisé, id du registre Rust), `default_provider_id`, `default_model_id` |
+| `project_notes` | notes datées d’un projet |
+| `agent_tasks` | tâches de l’agent de code : invite, modèle, dossier, projet, état (`queued` … `cancelled`), résumé, erreur |
+| `agent_events` | journal ordonné d’une tâche (plan, lectures, propositions, décisions, commandes) ; la sortie brute des commandes n’y est pas recopiée |
+
+Au démarrage, les tâches restées actives sont marquées `failed` (« interrompue »). Voir `docs/WORKSPACE.md`.
+
 ## Migrations
 
 `packages/database/src/migrations.ts`. Chaque migration et sa ligne de suivi s’exécutent dans **une seule transaction**, et les appels concurrents à `migrate` sont sérialisés (régression observée au démarrage avec le mode strict de React, couverte par un test). Ne jamais modifier une migration publiée : en ajouter une. Une base issue d’une version plus récente est refusée.

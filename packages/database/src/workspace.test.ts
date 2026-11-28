@@ -16,7 +16,7 @@ describe('migration v2 on an existing v1 database', () => {
     await fresh.execute(
       "INSERT INTO conversations (id, title, created_at, updated_at) VALUES ('c_old', 'Avant v2', '2026-01-01', '2026-01-01')",
     );
-    expect(await migrate(fresh)).toEqual([2]);
+    expect(await migrate(fresh)).toEqual(MIGRATIONS.slice(1).map(m => m.version));
     const v2 = await openDatabase(fresh);
     expect((await v2.conversations.list())[0]).toMatchObject({ id: 'c_old', workspaceId: DEFAULT_WORKSPACE_ID });
   });
@@ -82,6 +82,13 @@ describe('activity and usage', () => {
     expect(byProvider.find(p => p.providerName === 'Groq')).toMatchObject({ requests: 1, errors: 1 });
     expect(byProvider.find(p => p.providerName === 'OpenAI')!.avgLatencyMs).toBe(1000);
     expect(await db.usage.byProvider('2999-01-01T00:00:00Z')).toEqual([]);
+    const models = await db.usage.byModel();
+    expect(models.find(m => m.providerName === 'OpenAI')).toMatchObject({ modelId: 'm', requests: 1, requestsWithTokens: 1, inputTokens: 10, outputTokens: 5 });
+    expect(models.find(m => m.providerName === 'Mistral')).toMatchObject({ requestsWithTokens: 0, inputTokens: 0 });
+    const days = await db.usage.byDay(7);
+    expect(days).toHaveLength(7);
+    expect(days.at(-1)!.requests).toBe(3);
+    expect(days.slice(0, -1).every(d => d.requests === 0)).toBe(true);
   });
 });
 

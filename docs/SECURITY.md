@@ -15,6 +15,10 @@
 | Données corrompues | Réponses validées par gardes de type ; JSON SQLite corrompu → valeur de repli. |
 | Base d’une version plus récente | Refus explicite de rétrograder le schéma. |
 
+## Dossiers de code et commandes
+
+Détail dans `docs/WORKSPACE.md`. En bref : accès limité aux dossiers choisis dans le sélecteur natif ; chemins relatifs validés côté Rust (liens symboliques sortants refusés) ; modifications de l’agent et commandes soumises à une confirmation native ; commandes sans shell (interpréteurs et `sudo` refusés), environnement réduit, délai, plafond de sortie, annulation ; Git en lecture seule ; `.git` jamais modifié.
+
 ## Jeton GitHub
 
 - Saisi une fois, lié à `https://api.github.com` dans le trousseau (même mécanisme que les clés IA), vérifié via `/user` ; en cas d’échec il est retiré du trousseau et rien n’est enregistré (vérifié en conditions réelles).
