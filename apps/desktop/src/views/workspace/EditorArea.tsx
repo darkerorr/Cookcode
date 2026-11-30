@@ -16,6 +16,7 @@ export function EditorArea({
   onClose,
   onChange,
   onSave,
+  reveal,
 }: {
   tabs: EditorTab[];
   active: string | null;
@@ -23,6 +24,7 @@ export function EditorArea({
   onClose(key: string): void;
   onChange(path: string, content: string): void;
   onSave(path: string, content: string): void;
+  reveal?: { path: string; line: number; seq: number } | null;
 }) {
   const current = tabs.find(t => tabKey(t) === active) ?? null;
   return (
@@ -59,7 +61,7 @@ export function EditorArea({
         ) : current.binary || current.tooLarge ? (
           <EmptyState icon={<FileCode2 size={22} strokeWidth={1.6} />} title={current.binary ? 'Fichier binaire' : 'Fichier trop volumineux'} description={current.binary ? 'CookCode n’affiche pas les fichiers binaires.' : 'Au-delà de 2 Mo, le fichier n’est pas ouvert dans l’éditeur.'} />
         ) : (
-          <CodeEditor key={current.path} path={current.path} value={current.content} onChange={v => onChange(current.path, v)} onSave={v => onSave(current.path, v)} />
+          <CodeEditor key={current.path} path={current.path} value={current.content} onChange={v => onChange(current.path, v)} onSave={v => onSave(current.path, v)} reveal={reveal?.path === current.path ? reveal : undefined} />
         )}
       </div>
     </section>

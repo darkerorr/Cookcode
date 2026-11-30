@@ -10,6 +10,10 @@ L’espace de développement (vue « Espace de développement ») réunit un exp
 - Limites : 5000 entrées par dossier listé, 2 Mio par fichier lu (fichiers binaires détectés et non affichés).
 - Enregistrement depuis l’éditeur (`fs_write`, Ctrl/⌘ S, action explicite de l’utilisateur) : écriture atomique (fichier temporaire puis renommage), confinée au dossier, jamais dans `.git`. Cette commande n’affiche pas de confirmation native : l’interface ne l’appelle que pour un onglet que vous avez ouvert et modifié, mais Rust ne vérifie pas qu’il s’agit bien de cet onglet (voir « Limites connues »).
 
+## Recherche dans le dossier
+
+`fs_search` (Rust, lecture seule) parcourt le dossier choisi sans suivre les liens symboliques et ignore `.git`, `node_modules`, `target`, `dist`, `build`, les fichiers binaires et ceux de plus de 1 Mio. Limites : 20 000 fichiers lus, 500 résultats ; l’interface indique quand une limite est atteinte. Un résultat ouvre le fichier à la ligne concernée.
+
 ## Modifications proposées par l’agent
 
 - L’agent ne modifie rien lui-même : il **propose** un ensemble de changements (création, modification, suppression ; 40 fichiers au plus par proposition), affichés en diff côte à côte.
@@ -23,6 +27,10 @@ L’espace de développement (vue « Espace de développement ») réunit un exp
 - Le dossier de travail est toujours à l’intérieur du dossier choisi. L’environnement est vidé puis reconstruit avec une liste courte (`PATH`, `HOME`, `USER`, `LANG`, `TERM`, dossiers temporaires…) plus `CI=1` et `NO_COLOR=1` : les variables du processus CookCode (et donc d’éventuels secrets d’environnement) ne sont pas transmises.
 - Délai par défaut 10 min (maximum 1 h), sortie plafonnée à 4 Mio, journal visible en direct, bouton « Arrêter » (le processus est tué).
 - Aucun code provenant d’un dépôt ou d’une réponse d’IA n’est exécuté automatiquement.
+
+## Onglet Problèmes
+
+Les erreurs et avertissements sont extraits de la sortie de la **dernière commande terminée** que vous avez lancée (formats tsc, rustc/cargo, gcc/clang, ESLint « unix » et « stylish », `packages/code-execution/src/diagnostics.ts`). Aucune analyse ne tourne en arrière-plan : sans commande, l’onglet est vide. Une ligne qui ne correspond à aucun format est ignorée.
 
 ## Git
 
@@ -49,7 +57,7 @@ Limites : 24 étapes par tâche, 3 réponses mal formées tolérées, sortie de 
 ## Limites connues
 
 - Pas de terminal interactif : les programmes qui attendent une saisie reçoivent une entrée fermée.
-- Pas de recherche plein texte dans le dossier ni de panneau « Problèmes » (diagnostics de compilation) pour l’instant.
+- Pas de serveur de langage (autocomplétion sémantique, diagnostics en continu) : l’onglet Problèmes dépend des commandes que vous lancez.
 - Les commandes autorisées tournent avec les droits de l’utilisateur : la confirmation native est la barrière principale ; lire la commande avant d’accepter.
 - `fs_write` est appelable par le webview sans confirmation pour tout fichier du dossier choisi (hors `.git`). Une XSS hypothétique dans le webview pourrait donc écrire dans ce dossier ; le risque est limité par la CSP stricte et le rendu Markdown sans HTML brut. Les écritures de l’agent, elles, passent toujours par `changes_apply` et sa confirmation native.
 - Le panneau Git ne montre pas l’historique (voir GitHub Center pour les dépôts distants).

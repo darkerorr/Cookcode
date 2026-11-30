@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Story } from './story/Story';
 import { Features } from './sections/Features';
+import { Workspace } from './sections/Workspace';
 import { Providers } from './sections/Providers';
 import { Themes } from './sections/Themes';
 import { Downloads } from './sections/Downloads';
@@ -10,6 +11,7 @@ import { Footer } from './sections/Footer';
 
 const MENU = [
   ['Fonctionnalités', '#fonctionnalites'],
+  ['Développement', '#developpement'],
   ['Fournisseurs', '#fournisseurs'],
   ['Thèmes', '#themes'],
   ['Documentation', '#docs'],
@@ -55,6 +57,7 @@ export function App() {
       <main>
         <Story />
         <Features />
+        <Workspace />
         <Providers />
         <Themes />
         <Downloads />

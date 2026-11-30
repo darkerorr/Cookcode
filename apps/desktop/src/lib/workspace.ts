@@ -10,6 +10,7 @@ import {
   type FileChange,
   type FileContent,
   type GitStatus,
+  type SearchResult,
   type WorkspaceAccess,
   type WorkspaceRoot,
 } from '@cookcode/code-execution';
@@ -68,3 +69,7 @@ export const nativeWorkspace: WorkspaceAccess = {
     return { runId, done, cancel: () => void invoke('exec_cancel', { runId }).catch(() => undefined) };
   },
 };
+
+/** Read-only text search inside a granted folder (Rust walks it; symlinks are not followed). */
+export const searchWorkspace = (workspaceId: string, query: string, caseSensitive: boolean) =>
+  call<SearchResult>('fs_search', { workspaceId, query, caseSensitive });

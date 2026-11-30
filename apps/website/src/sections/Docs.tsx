@@ -4,8 +4,10 @@ const DOCS = [
   { title: 'Démarrer', text: 'Prérequis, installation des dépendances et lancement de l’application.', path: 'blob/main/README.md' },
   { title: 'Architecture', text: 'Les paquets, la couche native et le trajet d’un message.', path: 'blob/main/docs/ARCHITECTURE.md' },
   { title: 'Sécurité', text: 'Trousseau, liaison clé-URL, CSP, limites connues.', path: 'blob/main/docs/SECURITY.md' },
+  { title: 'Espace de développement', text: 'Accès aux dossiers, agent de code, commandes et garanties de sécurité.', path: 'blob/main/docs/WORKSPACE.md' },
   { title: 'Fournisseurs', text: 'Protocoles, normalisation des modèles, ajouter un fournisseur.', path: 'blob/main/docs/PROVIDERS.md' },
   { title: 'Design system', text: 'Jetons, thèmes, composants et règles d’interface.', path: 'blob/main/docs/DESIGN_SYSTEM.md' },
+  { title: 'Base de données', text: 'Schéma SQLite, migrations et ce qui est enregistré localement.', path: 'blob/main/docs/DATABASE.md' },
   { title: 'Feuille de route', text: 'Ce qui est fait, ce qui reste, dans quel ordre.', path: 'blob/main/docs/ROADMAP.md' },
 ];
 

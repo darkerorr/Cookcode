@@ -19,6 +19,10 @@
 
 Détail dans `docs/WORKSPACE.md`. En bref : accès limité aux dossiers choisis dans le sélecteur natif ; chemins relatifs validés côté Rust (liens symboliques sortants refusés) ; modifications de l’agent et commandes soumises à une confirmation native ; commandes sans shell (interpréteurs et `sudo` refusés), environnement réduit, délai, plafond de sortie, annulation ; Git en lecture seule ; `.git` jamais modifié.
 
+## Export de conversations
+
+`export_save` écrit uniquement à l’emplacement choisi dans la boîte « Enregistrer sous » native ; le webview propose un nom de fichier (réduit à un nom simple côté Rust), jamais un chemin. Formats Markdown et JSON seulement, 50 Mio au plus. L’export ne contient ni clé, ni URL de fournisseur, ni identifiant interne.
+
 ## Jeton GitHub
 
 - Saisi une fois, lié à `https://api.github.com` dans le trousseau (même mécanisme que les clés IA), vérifié via `/user` ; en cas d’échec il est retiré du trousseau et rien n’est enregistré (vérifié en conditions réelles).

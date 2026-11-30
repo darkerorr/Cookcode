@@ -7,10 +7,13 @@ Application de bureau pour connecter, découvrir, comparer et utiliser les modè
 ## Ce que fait CookCode aujourd’hui
 
 - **Vue d’ensemble** : fournisseurs, modèles, requêtes IA mesurées localement, GitHub, conversations et activité récentes ; uniquement des données réelles, états vides sinon.
-- **Espace de développement** : ouvrez un dossier de code (sélecteur natif), explorez-le avec le statut Git, éditez avec coloration et numéros de ligne, comparez avec la dernière version validée, lancez des commandes sans shell après confirmation. Un **agent de code** planifie, lit les fichiers, propose des modifications en diff et des commandes : rien n’est écrit ni exécuté sans votre accord (voir [docs/WORKSPACE.md](docs/WORKSPACE.md)).
+- **Espace de développement** : ouvrez un dossier de code (sélecteur natif), explorez-le avec le statut Git, éditez avec coloration et numéros de ligne, cherchez dans tout le dossier, comparez avec la dernière version validée, lancez des commandes (leurs erreurs apparaissent dans l’onglet Problèmes) sans shell après confirmation. Un **agent de code** planifie, lit les fichiers, propose des modifications en diff et des commandes : rien n’est écrit ni exécuté sans votre accord (voir [docs/WORKSPACE.md](docs/WORKSPACE.md)).
 - **Projets** : dossier local, dépôts GitHub, modèle par défaut, notes, tâches de l’agent et conversations rattachées.
 - **Statistiques et Activité** calculées sur vos requêtes et actions réelles ; estimation de coût seulement avec prix publiés et tokens rapportés.
-- **Recherche globale** (Ctrl/⌘ K) : vues, actions, conversations, projets, fournisseurs, modèles.
+- **Recherche globale** (Ctrl/⌘ K) : vues, actions, conversations, projets, fournisseurs, modèles ; ouvre directement l’élément choisi.
+- **Fiches détaillées** des fournisseurs (configuration, adresses appelées, modèles, utilisation, synchronisations) et des modèles (utilisation, même identifiant chez vos autres fournisseurs).
+- **Export** des conversations en Markdown ou JSON, à l’emplacement que vous choisissez.
+- **Personnalisation** : thèmes, réglages fins, barre latérale (repli automatique, entrées masquées), vue au démarrage, éditeur.
 - **Logos officiels** des fournisseurs, issus de leurs pages de marque (voir `packages/brand/README.md`).
 
 - **16 fournisseurs préconfigurés** (OpenRouter, OpenAI, Anthropic, Google Gemini, NVIDIA NIM, Hugging Face, Mistral, DeepSeek, Groq, Together, Cerebras, Fireworks, Perplexity, Cohere, Ollama, LM Studio) et **fournisseurs personnalisés** (toute URL compatible OpenAI, Anthropic ou Gemini).

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
-import { Play, Square, Trash2 } from 'lucide-react';
-import type { ExecHandle, GitStatus } from '@cookcode/code-execution';
+import { CircleAlert, Play, Square, Trash2, TriangleAlert } from 'lucide-react';
+import { parseDiagnostics, type Diagnostic, type ExecHandle, type GitStatus } from '@cookcode/code-execution';
 import { nativeWorkspace } from '../../lib/workspace';
 
 interface Run {
@@ -11,6 +11,16 @@ interface Run {
   code?: number | null;
   durationMs?: number;
   handle?: ExecHandle;
+  diagnostics?: Diagnostic[];
+}
+
+/** Path relative to the workspace root, or null when it points outside. */
+function toRelative(path: string, root: string): string | null {
+  const p = path.replace(/\\/g, '/').replace(/^\.\//, '');
+  const r = root.replace(/\\/g, '/').replace(/\/$/, '');
+  if (p.startsWith(`${r}/`)) return p.slice(r.length + 1);
+  if (/^(?:[A-Za-z]:)?\//.test(p) || p.split('/').includes('..')) return null;
+  return p;
 }
 
 /** Splits "pnpm test --watch=false" into program + args (no shell semantics). */
@@ -33,8 +43,8 @@ export function splitCommand(line: string): { program: string; args: string[] } 
   return { program: parts[0]!, args: parts.slice(1) };
 }
 
-export function BottomPanel({ workspaceId, git, onGitRefresh }: { workspaceId: string; git: GitStatus | null; onGitRefresh(): void }) {
-  const [tab, setTab] = useState<'commands' | 'git'>('commands');
+export function BottomPanel({ workspaceId, root, git, onGitRefresh, onOpen }: { workspaceId: string; root: string; git: GitStatus | null; onGitRefresh(): void; onOpen(path: string, line: number): void }) {
+  const [tab, setTab] = useState<'commands' | 'problems' | 'git'>('commands');
   const [line, setLine] = useState('');
   const [runs, setRuns] = useState<Run[]>([]);
   const counter = useRef(0);
@@ -51,7 +61,7 @@ export function BottomPanel({ workspaceId, git, onGitRefresh }: { workspaceId: s
         patch(id, r => ({ ...r, output: (r.output + e.data).slice(-200_000) }));
         requestAnimationFrame(() => outRef.current?.scrollTo({ top: outRef.current.scrollHeight }));
       }
-      if (e.type === 'exited') patch(id, r => ({ ...r, status: 'done', code: e.code, durationMs: e.durationMs }));
+      if (e.type === 'exited') patch(id, r => ({ ...r, status: 'done', code: e.code, durationMs: e.durationMs, diagnostics: parseDiagnostics(r.output) }));
     });
     setRuns(rs => [{ id, command: line.trim(), output: '', status: 'running' as const, handle }, ...rs].slice(0, 20));
     handle.done.catch(err => {
@@ -63,10 +73,17 @@ export function BottomPanel({ workspaceId, git, onGitRefresh }: { workspaceId: s
   };
 
   const current = runs[0];
+  // Problems come from the most recent finished command; nothing is analysed in the background.
+  const source = runs.find(r => r.status === 'done');
+  const problems = source?.diagnostics ?? [];
+  const errors = problems.filter(d => d.severity === 'error').length;
   return (
     <section className="bottompanel" aria-label="Panneau inférieur">
       <div className="bottompanel__tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'commands'} className={tab === 'commands' ? 'is-on' : ''} onClick={() => setTab('commands')}>Commandes</button>
+        <button type="button" role="tab" aria-selected={tab === 'problems'} className={tab === 'problems' ? 'is-on' : ''} onClick={() => setTab('problems')}>
+          Problèmes {problems.length > 0 && <span className={`count ${errors ? 'count--danger' : ''}`}>{problems.length}</span>}
+        </button>
         <button type="button" role="tab" aria-selected={tab === 'git'} className={tab === 'git' ? 'is-on' : ''} onClick={() => setTab('git')}>
           Git {git?.isRepo && git.files.length > 0 && <span className="count">{git.files.length}</span>}
         </button>
@@ -104,6 +121,35 @@ export function BottomPanel({ workspaceId, git, onGitRefresh }: { workspaceId: s
               ))
             )}
           </div>
+        </div>
+      ) : tab === 'problems' ? (
+        <div className="bottompanel__body problems">
+          {!source ? (
+            <p className="fine">Lancez une commande de vérification (par exemple <code>pnpm typecheck</code>, <code>cargo check</code>, <code>npx eslint .</code>) : les erreurs et avertissements de sa sortie apparaîtront ici.</p>
+          ) : problems.length === 0 ? (
+            <p className="fine">Aucun problème reconnu dans la sortie de <code>{source.command}</code>{source.code !== 0 ? ' (la commande a pourtant échoué : consultez sa sortie dans l’onglet Commandes)' : ''}.</p>
+          ) : (
+            <>
+              <p className="fine">D’après la sortie de <code>{source.command}</code> : {errors} erreur{errors > 1 ? 's' : ''}, {problems.length - errors} avertissement{problems.length - errors > 1 ? 's' : ''}.</p>
+              <ul className="problems__list">
+                {problems.map((d, i) => {
+                  const rel = toRelative(d.path, root);
+                  const body = (
+                    <>
+                      {d.severity === 'error' ? <CircleAlert size={13} className="problems__icon--error" aria-label="Erreur" /> : <TriangleAlert size={13} className="problems__icon--warning" aria-label="Avertissement" />}
+                      <span className="problems__msg">{d.message}{d.code && <span className="problems__code"> {d.code}</span>}</span>
+                      <span className="problems__loc">{rel ?? d.path}:{d.line}{d.column ? `:${d.column}` : ''}</span>
+                    </>
+                  );
+                  return (
+                    <li key={i}>
+                      {rel ? <button type="button" className="problems__row" onClick={() => onOpen(rel, d.line)}>{body}</button> : <span className="problems__row" title="Fichier hors du dossier ouvert">{body}</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
         </div>
       ) : (
         <div className="bottompanel__body">

@@ -11,6 +11,7 @@ import { Explorer } from './Explorer';
 import { EditorArea, tabKey, type EditorTab } from './EditorArea';
 import { AgentPanel } from './AgentPanel';
 import { BottomPanel } from './BottomPanel';
+import { SearchPanel } from './SearchPanel';
 import type { ModelRef } from '../../components/ModelPicker';
 
 const LAST_KEY = 'workspace.last';
@@ -24,6 +25,8 @@ export function WorkspaceView() {
   const [tabs, setTabs] = useState<EditorTab[]>([]);
   const [active, setActive] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [leftMode, setLeftMode] = useState<'files' | 'search'>('files');
+  const [reveal, setReveal] = useState<{ path: string; line: number; seq: number } | null>(null);
   const [panels, setPanels] = useState({ explorer: true, agent: true, bottom: true });
   const [project, setProject] = useState<{ id: string; model: ModelRef | null } | null>(null);
   const [left, setLeft] = usePanelSize('explorer', 260, 180, 520);
@@ -111,9 +114,10 @@ export function WorkspaceView() {
     }
   };
 
-  const openFile = async (path: string) => {
+  const openFile = async (path: string, line?: number) => {
     if (!wsId) return;
     const key = `file:${path}`;
+    if (line) setReveal(r => ({ path, line, seq: (r?.seq ?? 0) + 1 }));
     if (tabs.some(t => tabKey(t) === key)) return setActive(key);
     try {
       const f = await nativeWorkspace.read(wsId, path);
@@ -209,7 +213,15 @@ export function WorkspaceView() {
         {panels.explorer && (
           <>
             <aside className="ide__left" style={{ width: left }}>
-              <Explorer workspaceId={ws.id} git={git} activePath={active?.startsWith('file:') ? active.slice(5) : null} onOpen={p => void openFile(p)} refreshKey={refreshKey} />
+              <div className="ide__lefttabs" role="tablist" aria-label="Panneau gauche">
+                <button type="button" role="tab" aria-selected={leftMode === 'files'} className={leftMode === 'files' ? 'is-on' : ''} onClick={() => setLeftMode('files')}>Fichiers</button>
+                <button type="button" role="tab" aria-selected={leftMode === 'search'} className={leftMode === 'search' ? 'is-on' : ''} onClick={() => setLeftMode('search')}>Rechercher</button>
+              </div>
+              {leftMode === 'files' ? (
+                <Explorer workspaceId={ws.id} git={git} activePath={active?.startsWith('file:') ? active.slice(5) : null} onOpen={p => void openFile(p)} refreshKey={refreshKey} />
+              ) : (
+                <SearchPanel key={ws.id} workspaceId={ws.id} onOpen={(p, line) => void openFile(p, line)} />
+              )}
             </aside>
             <Splitter orientation="vertical" edge="left" size={left} min={180} max={520} onResize={setLeft} label="Largeur de l’explorateur" />
           </>
@@ -223,13 +235,14 @@ export function WorkspaceView() {
               onClose={close}
               onChange={(path, content) => setTabs(ts => ts.map(t => (t.kind === 'file' && t.path === path ? { ...t, content } : t)))}
               onSave={(path, content) => void save(path, content)}
+              reveal={reveal}
             />
           </div>
           {panels.bottom && (
             <>
               <Splitter orientation="horizontal" edge="bottom" size={bottom} min={120} max={520} onResize={setBottom} label="Hauteur du panneau inférieur" />
               <div className="ide__bottom" style={{ height: bottom }}>
-                <BottomPanel workspaceId={ws.id} git={git} onGitRefresh={refreshGit} />
+                <BottomPanel workspaceId={ws.id} root={ws.root} git={git} onGitRefresh={refreshGit} onOpen={(p, line) => void openFile(p, line)} />
               </div>
             </>
           )}

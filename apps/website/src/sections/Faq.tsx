@@ -23,6 +23,10 @@ const QA = [
     a: 'Chaque clé est liée à l’adresse de son fournisseur. Une requête vers une autre adresse est refusée, les redirections ne sont pas suivies, et changer l’adresse d’un fournisseur exige de saisir la clé à nouveau.',
   },
   {
+    q: 'L’agent de code peut-il modifier mes fichiers sans mon accord ?',
+    a: 'Non. Il n’accède qu’au dossier que vous avez ouvert, propose ses modifications sous forme de diff et ses commandes en clair. Rien n’est écrit ni exécuté avant votre validation dans une fenêtre native. Les commandes tournent sans shell, avec un environnement réduit, et peuvent être arrêtées.',
+  },
+  {
     q: 'CookCode est-il gratuit ?',
     a: 'L’application n’a pas d’abonnement. Vous payez uniquement vos fournisseurs, selon leurs propres tarifs. La licence du code sera précisée dans le dépôt.',
   },

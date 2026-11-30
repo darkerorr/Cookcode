@@ -3,6 +3,7 @@ mod error;
 mod exec;
 mod export;
 mod net;
+mod search;
 mod secrets;
 mod urlcheck;
 mod workspace;
@@ -123,6 +124,15 @@ async fn export_save(app: AppHandle, file_name: String, format: String, content:
     }
     std::fs::write(&path, content).map_err(|e| AppError::config(format!("Écriture impossible : {e}")))?;
     Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+/// Read-only text search inside a granted workspace.
+#[tauri::command]
+async fn fs_search(workspaces: State<'_, Workspaces>, workspace_id: String, query: String, case_sensitive: bool) -> AppResult<search::SearchResult> {
+    let ws = workspaces.root(&workspace_id)?;
+    tokio::task::spawn_blocking(move || search::search(std::path::Path::new(&ws.root), &query, case_sensitive))
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?
 }
 
 #[tauri::command]
@@ -258,6 +268,7 @@ pub fn run() {
             http_cancel,
             workspace_pick,
             export_save,
+            fs_search,
             workspace_list,
             workspace_forget,
             fs_list,

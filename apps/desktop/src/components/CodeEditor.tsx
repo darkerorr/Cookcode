@@ -50,12 +50,15 @@ export function CodeEditor({
   readOnly = false,
   onChange,
   onSave,
+  reveal,
 }: {
   path: string;
   value: string;
   readOnly?: boolean;
   onChange?: (value: string) => void;
   onSave?: (value: string) => void;
+  /** Line to select and scroll to (1-based); `seq` changes to repeat the same line. */
+  reveal?: { line: number; seq: number } | undefined;
 }) {
   const { ui } = useUi();
   const host = useRef<HTMLDivElement>(null);
@@ -119,6 +122,15 @@ export function CodeEditor({
     const v = view.current;
     if (v && v.state.doc.toString() !== value) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value } });
   }, [value]);
+
+  useEffect(() => {
+    const v = view.current;
+    if (!v || !reveal) return;
+    const n = Math.min(Math.max(1, reveal.line), v.state.doc.lines);
+    const at = v.state.doc.line(n);
+    v.dispatch({ selection: { anchor: at.from, head: at.to }, effects: EditorView.scrollIntoView(at.from, { y: 'center' }) });
+    v.focus();
+  }, [reveal?.seq, path]);
 
   return <div className="codeeditor" ref={host} aria-label={`Éditeur : ${path}`} style={{ '--cc-editor-font': `${ui.editorFontSize}px` } as CSSProperties} />;
 }

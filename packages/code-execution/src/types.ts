@@ -121,3 +121,16 @@ export class WorkspaceError extends Error {
     this.name = 'WorkspaceError';
   }
 }
+
+export interface SearchMatch {
+  path: string;
+  /** 1-based. */
+  line: number;
+  text: string;
+}
+
+export interface SearchResult {
+  matches: SearchMatch[];
+  filesScanned: number;
+  truncated: boolean;
+}
