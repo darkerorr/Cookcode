@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
+import { useUi } from '../state/ui';
 import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, rectangularSelection } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
@@ -24,7 +25,7 @@ export const cookcodeHighlight = HighlightStyle.define([
 ]);
 
 export const cookcodeEditorTheme = EditorView.theme({
-  '&': { height: '100%', fontSize: 'var(--cc-text-sm)', backgroundColor: 'transparent', color: 'var(--cc-text)' },
+  '&': { height: '100%', fontSize: 'var(--cc-editor-font, 13px)', backgroundColor: 'transparent', color: 'var(--cc-text)' },
   '.cm-scroller': { fontFamily: 'var(--cc-font-mono)', lineHeight: '1.6' },
   '.cm-content': { caretColor: 'var(--cc-accent)', padding: 'var(--cc-space-2) 0' },
   '.cm-gutters': { backgroundColor: 'transparent', color: 'var(--cc-text-subtle)', border: 'none', paddingLeft: 'var(--cc-space-2)' },
@@ -56,6 +57,7 @@ export function CodeEditor({
   onChange?: (value: string) => void;
   onSave?: (value: string) => void;
 }) {
+  const { ui } = useUi();
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const handlers = useRef({ onChange, onSave });
@@ -81,6 +83,7 @@ export function CodeEditor({
         syntaxHighlighting(cookcodeHighlight),
         cookcodeEditorTheme,
         lang.current.of([]),
+        ...(ui.editorWrap ? [EditorView.lineWrapping] : []),
         EditorState.readOnly.of(readOnly),
         EditorView.editable.of(!readOnly),
         keymap.of([
@@ -110,12 +113,12 @@ export function CodeEditor({
     };
     // The editor is recreated per file; value changes from outside are applied below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, readOnly]);
+  }, [path, readOnly, ui.editorWrap]);
 
   useEffect(() => {
     const v = view.current;
     if (v && v.state.doc.toString() !== value) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value } });
   }, [value]);
 
-  return <div className="codeeditor" ref={host} aria-label={`Éditeur : ${path}`} />;
+  return <div className="codeeditor" ref={host} aria-label={`Éditeur : ${path}`} style={{ '--cc-editor-font': `${ui.editorFontSize}px` } as CSSProperties} />;
 }

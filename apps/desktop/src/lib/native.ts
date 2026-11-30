@@ -178,3 +178,7 @@ export async function openExternal(url: string): Promise<void> {
   const { openUrl } = await import('@tauri-apps/plugin-opener');
   await openUrl(url);
 }
+
+/** Native "Save as" for a user-initiated export. Resolves to the saved path, or null if cancelled. */
+export const saveExport = (fileName: string, format: 'markdown' | 'json', content: string) =>
+  invoke<string | null>('export_save', { fileName, format, content });

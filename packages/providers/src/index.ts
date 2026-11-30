@@ -6,6 +6,7 @@ export * from './common';
 export * from './presets';
 export * from './registry';
 export * from './factory';
+export * from './endpoints';
 export * from './protocols/openai-compatible';
 export * from './protocols/anthropic';
 export * from './protocols/gemini';

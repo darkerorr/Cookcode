@@ -1,6 +1,8 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { BUILT_IN_THEMES, DEFAULT_PREFS, createCustomTheme, getBuiltInTheme, resolveTheme, type Density, type MotionPreference, type ThemeDefinition } from '@cookcode/theme-engine';
 import { createId } from '@cookcode/shared';
+import { ALL_VIEWS } from '../App';
+import { useUi, type UiPrefs } from '../state/ui';
 import { useApp } from '../state/store';
 import { Button, Field, Icon } from '../components/ui';
 
@@ -105,6 +107,49 @@ function CustomThemeEditor({ onDone }: { onDone(): void }) {
   );
 }
 
+function InterfaceSettings() {
+  const { ui, setUi, resetLayout } = useUi();
+  const { notify } = useApp();
+  const hidden = new Set(ui.hiddenViews);
+  const hideable = ALL_VIEWS.filter(v => v.id !== 'home' && v.id !== 'appearance');
+  return (
+    <div className="tuning">
+      <h2>Interface</h2>
+      <div className="grid2">
+        <Segmented<UiPrefs['sidebar']> label="Barre latérale" value={ui.sidebar} onChange={v => setUi({ sidebar: v })} options={[['manual', 'Selon le bouton Replier'], ['auto', 'Repliée sous 1200 px']]} />
+        <Field label="Vue au démarrage">
+          {id => (
+            <select id={id} value={ui.startView} onChange={e => setUi({ startView: e.target.value as UiPrefs['startView'] })}>
+              <option value="last">Dernière vue ouverte</option>
+              {ALL_VIEWS.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
+            </select>
+          )}
+        </Field>
+      </div>
+      <fieldset className="checkgrid">
+        <legend className="field__label">Entrées affichées dans la barre latérale</legend>
+        {hideable.map(v => (
+          <label key={v.id} className="check">
+            <input type="checkbox" checked={!hidden.has(v.id)} onChange={() => setUi({ hiddenViews: hidden.has(v.id) ? ui.hiddenViews.filter(x => x !== v.id) : [...ui.hiddenViews, v.id] })} />
+            {v.label}
+          </label>
+        ))}
+      </fieldset>
+      <p className="fine">Une entrée masquée reste accessible par la recherche (Ctrl/⌘ K). Vue d’ensemble et Personnalisation restent toujours visibles.</p>
+
+      <h2>Espace de développement</h2>
+      <div className="grid2">
+        <Slider label="Taille du texte de l’éditeur" value={ui.editorFontSize} min={11} max={20} step={1} format={v => `${v}px`} onChange={v => setUi({ editorFontSize: v })} />
+        <Segmented<'on' | 'off'> label="Retour à la ligne dans l’éditeur" value={ui.editorWrap ? 'on' : 'off'} onChange={v => setUi({ editorWrap: v === 'on' })} options={[['off', 'Désactivé'], ['on', 'Activé']]} />
+      </div>
+      <div className="row">
+        <Button onClick={() => void resetLayout().then(() => notify('Disposition des panneaux réinitialisée.', 'success'))}>Réinitialiser la disposition des panneaux</Button>
+        <span className="fine">Largeurs de l’explorateur, de l’agent et du panneau inférieur, et panneaux affichés.</span>
+      </div>
+    </div>
+  );
+}
+
 export function AppearanceView() {
   const { prefs, setPrefs, themes, customThemes, deleteCustomTheme } = useApp();
   const [creating, setCreating] = useState(false);
@@ -114,8 +159,8 @@ export function AppearanceView() {
     <div className="page" aria-labelledby="appearance-title">
       <header className="page__head">
         <div>
-          <h1 id="appearance-title" className="page__title">Apparence</h1>
-          <p className="page__subtitle">Chaque thème change la matière, la lumière, les arrondis et la typographie. Les réglages fins s’appliquent par-dessus.</p>
+          <h1 id="appearance-title" className="page__title">Personnalisation</h1>
+          <p className="page__subtitle">Thème, réglages fins, barre latérale et espace de développement. Tout est enregistré sur cette machine.</p>
         </div>
         <div className="page__actions">
           <Button onClick={() => setPrefs({ ...DEFAULT_PREFS, themeId: prefs.themeId })}>Réinitialiser les réglages</Button>
@@ -148,6 +193,7 @@ export function AppearanceView() {
         </div>
         <p className="fine">« Système » suit le réglage de réduction des animations de votre système d’exploitation.</p>
       </div>
+      <InterfaceSettings />
     </div>
   );
 }

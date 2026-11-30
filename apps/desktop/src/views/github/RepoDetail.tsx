@@ -1,8 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { CircleDot, GitBranch, GitCommitHorizontal, GitPullRequest, Package, PlayCircle, Users } from 'lucide-react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { CircleDot, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Package, PlayCircle, Users } from 'lucide-react';
 import type { GhCommit, GhIssue, GhPull, GhRepo } from '@cookcode/github';
 import { AvatarGroup, Badge, EmptyState } from '@cookcode/ui-arc';
+import type { Project } from '@cookcode/database';
 import { useGithub } from '../../state/github';
+import { useApp } from '../../state/store';
 import { Button, Icon, relativeTime } from '../../components/ui';
 import { openExternal } from '../../lib/native';
 import { usePaged, type Paged } from './usePaged';
@@ -249,6 +251,35 @@ function StateFilter({ value, onChange }: { value: 'open' | 'closed' | 'all'; on
   );
 }
 
+/** Projects of the local Project Hub linked to this repository, with link/unlink. */
+function RepoProjects({ fullName }: { fullName: string }) {
+  const { db, openItem } = useApp();
+  const [projects, setProjects] = useState<Project[] | null>(null);
+  const [pick, setPick] = useState('');
+  const load = useCallback(() => void db.projects.list('ws_default').then(setProjects), [db]);
+  useEffect(load, [load]);
+  if (!projects) return null;
+  const linked = projects.filter(p => p.repositories.includes(fullName));
+  const others = projects.filter(p => !p.repositories.includes(fullName));
+  return (
+    <div className="repoprojects" aria-label="Projets liés">
+      <FolderKanban size={14} aria-hidden="true" />
+      {linked.length === 0 ? <span className="fine">Aucun projet lié</span> : linked.map(p => (
+        <span key={p.id} className="chip chip--link">
+          <button type="button" onClick={() => openItem('projects', p.id)}>{p.name}</button>
+          <button type="button" aria-label={`Dissocier de ${p.name}`} onClick={() => void db.projects.setRepository(p.id, fullName, false).then(load)}>×</button>
+        </span>
+      ))}
+      {others.length > 0 && (
+        <select value={pick} aria-label="Associer à un projet" onChange={e => { const id = e.target.value; setPick(''); if (id) void db.projects.setRepository(id, fullName, true).then(load); }}>
+          <option value="">Associer à un projet…</option>
+          {others.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      )}
+    </div>
+  );
+}
+
 export function RepoDetail({ fullName, favorite, onFavorite }: { fullName: string; favorite: boolean; onFavorite(): void }) {
   const { client } = useGithub();
   const [repo, setRepo] = useState<GhRepo | null>(null);
@@ -287,6 +318,7 @@ export function RepoDetail({ fullName, favorite, onFavorite }: { fullName: strin
             {repo.license && <span>Licence {repo.license}</span>}
             {repo.pushedAt && <span>dernier push {relativeTime(repo.pushedAt)}</span>}
           </div>
+          <RepoProjects fullName={repo.fullName} />
         </div>
         <div className="row">
           <button type="button" className={`fav ${favorite ? 'is-on' : ''}`} aria-pressed={favorite} aria-label={favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'} onClick={onFavorite}>

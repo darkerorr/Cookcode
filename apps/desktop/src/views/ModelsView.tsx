@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import type { ModelUsage } from '@cookcode/database';
 import { formatPrice, formatTokens, queryCatalog, type CapabilityKey, type CatalogEntry, type SortKey } from '@cookcode/model-registry';
 import type { ModelAvailability } from '@cookcode/shared';
 import { favKey, useApp } from '../state/store';
@@ -25,9 +26,24 @@ const AVAILABILITY_HELP: Record<ModelAvailability, string> = {
   unavailable: 'Une requête a échoué (modèle introuvable ou accès refusé).',
 };
 
+/** Model id without a vendor prefix ("openai/gpt-5" → "gpt-5"), lower-cased. Only identical ids are matched. */
+function baseId(modelId: string): string {
+  return (modelId.split('/').pop() ?? modelId).toLowerCase();
+}
+
 function ModelDetail({ model, onClose }: { model: CatalogEntry; onClose(): void }) {
-  const { providers, toggleFavorite, setView, setCompareSeed } = useApp();
+  const { db, catalog, models, providers, toggleFavorite, setView, setCompareSeed, openItem } = useApp();
   const p = providers.find(x => x.id === model.providerId);
+  const stored = models.find(m => m.providerId === model.providerId && m.modelId === model.modelId);
+  const [usage, setUsage] = useState<ModelUsage | null | undefined>(undefined);
+  useEffect(() => {
+    setUsage(undefined);
+    void db.usage.byModel(new Date(Date.now() - 30 * 86_400_000).toISOString()).then(all => setUsage(all.find(u => u.providerId === model.providerId && u.modelId === model.modelId) ?? null));
+  }, [db, model.providerId, model.modelId]);
+  const elsewhere = useMemo(
+    () => catalog.filter(e => e.providerId !== model.providerId && baseId(e.modelId) === baseId(model.modelId)).slice(0, 6),
+    [catalog, model.providerId, model.modelId],
+  );
   return (
     <aside className="detail glass" aria-label={`Détails de ${model.displayName}`}>
       <header className="detail__head">
@@ -55,7 +71,37 @@ function ModelDetail({ model, onClose }: { model: CatalogEntry; onClose(): void 
         {model.ownedBy && (<><dt>Éditeur</dt><dd>{model.ownedBy}</dd></>)}
         {model.releasedAt && (<><dt>Publié</dt><dd>{new Date(model.releasedAt).toLocaleDateString('fr-FR')}</dd></>)}
         <dt>Source</dt><dd>{model.source === 'user' ? 'Ajouté manuellement' : 'Liste du fournisseur'}</dd>
+        {stored && (<><dt>Vu</dt><dd>{stored.missingSince ? `Plus listé depuis le ${new Date(stored.missingSince).toLocaleDateString('fr-FR')}` : `Depuis le ${new Date(stored.firstSeenAt).toLocaleDateString('fr-FR')}, dernière liste ${relativeTime(stored.lastSeenAt)}`}</dd></>)}
       </dl>
+      <section className="detail__section" aria-label="Votre utilisation">
+        <h3>Votre utilisation, 30 jours</h3>
+        {usage === undefined ? <p className="detail__fine">Chargement…</p> : usage === null ? <p className="detail__fine">Aucune requête envoyée à ce modèle sur la période.</p> : (
+          <dl className="specs">
+            <dt>Requêtes</dt><dd>{usage.requests}{usage.errors > 0 && <small>dont {usage.errors} en erreur</small>}</dd>
+            <dt>Tokens</dt><dd>{usage.requestsWithTokens ? `${usage.inputTokens.toLocaleString('fr-FR')} entrée, ${usage.outputTokens.toLocaleString('fr-FR')} sortie` : 'Non rapportés par le fournisseur'}</dd>
+          </dl>
+        )}
+      </section>
+      {elsewhere.length > 0 && (
+        <section className="detail__section" aria-label="Aussi chez d’autres fournisseurs">
+          <h3>Même identifiant chez vos autres fournisseurs</h3>
+          <ul className="elsewhere">
+            {elsewhere.map(e => {
+              const ep = providers.find(x => x.id === e.providerId);
+              return (
+                <li key={favKey(e.providerId, e.modelId)}>
+                  <button type="button" onClick={() => openItem('models', favKey(e.providerId, e.modelId))}>
+                    {ep && <ProviderMark provider={ep} size={20} />}
+                    <span className="elsewhere__name">{e.providerName}<code>{e.modelId}</code></span>
+                    <span className="elsewhere__meta">{formatTokens(e.contextWindow)}{e.pricing ? `, ${formatPrice(e.pricing.inputPerMTok)} / ${formatPrice(e.pricing.outputPerMTok)}` : ''}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="detail__fine">Rapprochement par identifiant identique uniquement ; les versions peuvent différer selon le fournisseur.</p>
+        </section>
+      )}
       <div className="caps">
         <Capability label="Streaming" value={model.capabilities.streaming} />
         {CAPS.map(([k, l]) => <Capability key={k} label={l} value={model.capabilities[k]} />)}
@@ -65,14 +111,15 @@ function ModelDetail({ model, onClose }: { model: CatalogEntry; onClose(): void 
         <Button variant={model.favorite ? 'secondary' : 'primary'} onClick={() => void toggleFavorite(model.providerId, model.modelId)}>
           <Icon name="star" size={16} />{model.favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
         </Button>
-        <Button onClick={() => { setCompareSeed([favKey(model.providerId, model.modelId)]); setView('compare'); }}>Comparer</Button>
+        <Button onClick={() => { setCompareSeed([favKey(model.providerId, model.modelId), ...elsewhere.slice(0, 3).map(e => favKey(e.providerId, e.modelId))]); setView('compare'); }}>{elsewhere.length ? 'Comparer entre fournisseurs' : 'Comparer'}</Button>
+        {p && <Button variant="ghost" onClick={() => openItem('providers', p.id)}>Fiche du fournisseur</Button>}
       </div>
     </aside>
   );
 }
 
 export function ModelsView() {
-  const { catalog, models, providers, toggleFavorite, setView, setCompareSeed, syncing } = useApp();
+  const { catalog, models, providers, toggleFavorite, setView, setCompareSeed, syncing, focus } = useApp();
   const [search, setSearch] = useState('');
   const [providerIds, setProviderIds] = useState<string[]>([]);
   const [caps, setCaps] = useState<CapabilityKey[]>([]);
@@ -81,7 +128,10 @@ export function ModelsView() {
   const [hideUnavailable, setHideUnavailable] = useState(false);
   const [sort, setSort] = useState<SortKey | ''>('');
   const [selected, setSelected] = useState<string[]>([]);
-  const [detail, setDetail] = useState<string | null>(null);
+  const [detail, setDetail] = useState<string | null>(focus?.view === 'models' ? focus.id : null);
+  useEffect(() => {
+    if (focus?.view === 'models') setDetail(focus.id);
+  }, [focus]);
 
   const results = useMemo(
     () =>

@@ -1,6 +1,7 @@
 mod db;
 mod error;
 mod exec;
+mod export;
 mod net;
 mod secrets;
 mod urlcheck;
@@ -100,6 +101,28 @@ async fn workspace_pick(app: AppHandle, workspaces: State<'_, Workspaces>) -> Ap
     let Some(folder) = picked else { return Ok(None) };
     let path = folder.into_path().map_err(|e| AppError::config(e.to_string()))?;
     workspaces.register(&path).map(Some)
+}
+
+/// Saves a user-initiated export where the user picks in the native save dialog.
+/// Returns the chosen path, or None when the dialog was cancelled.
+#[tauri::command]
+async fn export_save(app: AppHandle, file_name: String, format: String, content: String) -> AppResult<Option<String>> {
+    let (ext, label) = export::format_info(&format)?;
+    export::check_size(&content)?;
+    let name = export::suggested_name(&file_name, ext);
+    let handle = app.clone();
+    let picked = tokio::task::spawn_blocking(move || {
+        handle.dialog().file().set_title("Exporter la conversation").set_file_name(&name).add_filter(label, &[ext]).blocking_save_file()
+    })
+    .await
+    .map_err(|e| AppError::internal(e.to_string()))?;
+    let Some(target) = picked else { return Ok(None) };
+    let mut path = target.into_path().map_err(|e| AppError::config(e.to_string()))?;
+    if path.extension().and_then(|e| e.to_str()) != Some(ext) {
+        path.set_extension(ext);
+    }
+    std::fs::write(&path, content).map_err(|e| AppError::config(format!("Écriture impossible : {e}")))?;
+    Ok(Some(path.to_string_lossy().into_owned()))
 }
 
 #[tauri::command]
@@ -234,6 +257,7 @@ pub fn run() {
             http_request,
             http_cancel,
             workspace_pick,
+            export_save,
             workspace_list,
             workspace_forget,
             fs_list,

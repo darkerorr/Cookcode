@@ -109,6 +109,10 @@ export class SettingsRepository {
       [key, toJson(value), new Date().toISOString()],
     );
   }
+
+  async delete(key: string): Promise<void> {
+    await this.db.execute('DELETE FROM user_settings WHERE key = ?', [key]);
+  }
 }
 
 export interface StoredTheme {

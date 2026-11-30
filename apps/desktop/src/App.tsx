@@ -14,6 +14,7 @@ import { AnalyticsView } from './views/AnalyticsView';
 import { ActivityView } from './views/ActivityView';
 import { CommandPalette } from './components/CommandPalette';
 import { useAgents } from './state/agent';
+import { useUi } from './state/ui';
 import { useApp, type ViewId } from './state/store';
 import { useGithub } from './state/github';
 import { Icon } from './components/ui';
@@ -22,6 +23,8 @@ interface NavItem {
   id: ViewId;
   label: string;
   icon: ReactNode;
+  /** Extra words matched by the command palette. */
+  keywords?: string;
 }
 
 const ICON = { size: 17, strokeWidth: 1.8, 'aria-hidden': true } as const;
@@ -55,7 +58,7 @@ const SECTIONS: Array<{ title?: string; items: NavItem[] }> = [
   {
     title: 'Préférences',
     items: [
-      { id: 'appearance', label: 'Apparence', icon: <Palette {...ICON} /> },
+      { id: 'appearance', label: 'Personnalisation', keywords: 'apparence thème couleurs barre latérale éditeur', icon: <Palette {...ICON} /> },
       { id: 'privacy', label: 'Données et sécurité', icon: <ShieldCheck {...ICON} /> },
     ],
   },
@@ -65,22 +68,38 @@ export const ALL_VIEWS = SECTIONS.flatMap(s => s.items);
 
 const COLLAPSE_KEY = 'ui.sidebarCollapsed';
 
+function useMediaQuery(query: string): boolean {
+  const [match, setMatch] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const on = () => setMatch(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, [query]);
+  return match;
+}
+
 function Sidebar() {
   const { view, setView, providers, models, db } = useApp();
   const { account } = useGithub();
   const { live } = useAgents();
   const waiting = Object.values(live).filter(t => t.record.status === 'waiting_approval').length;
-  const [collapsed, setCollapsed] = useState(false);
+  const { ui, setUi } = useUi();
+  const [manual, setManual] = useState(false);
+  const narrow = useMediaQuery('(max-width: 1200px)');
+  const collapsed = ui.sidebar === 'auto' ? narrow : manual;
 
   useEffect(() => {
-    void db.settings.get<boolean>(COLLAPSE_KEY, false).then(setCollapsed);
+    void db.settings.get<boolean>(COLLAPSE_KEY, false).then(setManual);
   }, [db]);
   const toggle = () => {
-    setCollapsed(c => {
-      void db.settings.set(COLLAPSE_KEY, !c);
-      return !c;
-    });
+    const next = !collapsed;
+    // Using the button takes back manual control of the sidebar.
+    if (ui.sidebar === 'auto') setUi({ sidebar: 'manual' });
+    setManual(next);
+    void db.settings.set(COLLAPSE_KEY, next);
   };
+  const hidden = new Set(ui.hiddenViews);
 
   // Real counts only: providers configured, models currently listed.
   const counts: Partial<Record<ViewId, number>> = {
@@ -100,7 +119,7 @@ function Sidebar() {
         <kbd className="navitem__kbd">Ctrl K</kbd>
       </button>
       <div className="sidebar__sections">
-        {SECTIONS.map((section, i) => (
+        {SECTIONS.map((section, i) => ({ ...section, items: section.items.filter(item => !hidden.has(item.id) || view === item.id) })).filter(section => section.items.length > 0).map((section, i) => (
           <div className="sidebar__section" key={section.title ?? i}>
             {section.title && <p className="sidebar__heading">{section.title}</p>}
             <ul>

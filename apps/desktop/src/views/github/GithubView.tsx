@@ -6,6 +6,7 @@ import { useGithub } from '../../state/github';
 import { Button, Icon, relativeTime } from '../../components/ui';
 import { ConnectGithub } from './ConnectGithub';
 import { RepoDetail } from './RepoDetail';
+import { useApp } from '../../state/store';
 import { usePaged } from './usePaged';
 
 type Sort = 'pushed' | 'full_name';
@@ -53,7 +54,11 @@ export function GithubView() {
   const [sort, setSort] = useState<Sort>('pushed');
   const [filter, setFilter] = useState('');
   const [onlyFav, setOnlyFav] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
+  const { focus } = useApp();
+  const [selected, setSelected] = useState<string | null>(focus?.view === 'github' ? focus.id : null);
+  useEffect(() => {
+    if (focus?.view === 'github') setSelected(focus.id);
+  }, [focus]);
   const [confirmOut, setConfirmOut] = useState(false);
 
   const repos = usePaged((page, signal) => client.listRepos({ page, sort }, signal), [client, sort, account?.id]);

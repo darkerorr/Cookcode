@@ -5,6 +5,10 @@ import { useApp } from '../state/store';
 import { Button, Dialog, Empty, Field, Icon, ProviderMark, relativeTime } from '../components/ui';
 import { ModelPicker, useModelLookup, type ModelRef } from '../components/ModelPicker';
 import { Markdown } from '../components/Markdown';
+import { Menu } from '../components/menu';
+import { saveExport } from '../lib/native';
+import { exportConversation, exportFileName, type ExportFormat } from '@cookcode/chat-engine';
+import { Download } from 'lucide-react';
 import { Welcome } from './Welcome';
 
 const LAST_MODEL_KEY = 'chat.lastModel';
@@ -13,12 +17,15 @@ function useConversations(mode: Conversation['mode']) {
   const { db, chat } = useApp();
   const [list, setList] = useState<Conversation[]>([]);
   const [search, setSearch] = useState('');
+  const [projectId, setProjectId] = useState('');
+  const [projects, setProjects] = useState<Project[]>([]);
   const reload = useCallback(async () => {
-    setList((await db.conversations.list(search)).filter(c => c.mode === mode));
-  }, [db, search, mode]);
+    setList((await db.conversations.list(search, projectId ? { projectId } : {})).filter(c => c.mode === mode));
+  }, [db, search, mode, projectId]);
   useEffect(() => void reload(), [reload]);
+  useEffect(() => void db.projects.list('ws_default').then(setProjects), [db]);
   useEffect(() => chat.subscribe(e => e.type === 'conversation' && void reload()), [chat, reload]);
-  return { list, search, setSearch, reload };
+  return { list, search, setSearch, reload, projectId, setProjectId, projects };
 }
 
 /** Live messages of one conversation: DB state merged with streaming events. */
@@ -60,7 +67,8 @@ export function ConversationList({
   onNew(): void;
 }) {
   const { db, notify } = useApp();
-  const { list, search, setSearch, reload } = useConversations(mode);
+  const { list, search, setSearch, reload, projectId, setProjectId, projects } = useConversations(mode);
+  const projectName = new Map(projects.map(p => [p.id, p.name]));
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
@@ -72,8 +80,14 @@ export function ConversationList({
       </div>
       <label className="search">
         <Icon name="search" size={16} />
-        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Rechercher" aria-label="Rechercher dans les conversations" />
+        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Titre ou contenu" aria-label="Rechercher dans les conversations" />
       </label>
+      {projects.length > 0 && (
+        <select className="convlist__project" value={projectId} onChange={e => setProjectId(e.target.value)} aria-label="Filtrer par projet">
+          <option value="">Tous les projets</option>
+          {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      )}
       <ul className="convlist">
         {list.map(c => (
           <li key={c.id} className={c.id === activeId ? 'is-active' : ''}>
@@ -96,7 +110,7 @@ export function ConversationList({
             ) : (
               <button type="button" className="convlist__item" onClick={() => onSelect(c.id)} onDoubleClick={() => setRenaming(c.id)}>
                 <span className="convlist__title">{c.pinned && <Icon name="pin" size={13} />}{c.title}</span>
-                <span className="convlist__time">{relativeTime(c.updatedAt)}</span>
+                <span className="convlist__time">{c.projectId && projectName.has(c.projectId) && <span className="convlist__proj">{projectName.get(c.projectId)}</span>}{relativeTime(c.updatedAt)}</span>
               </button>
             )}
             {confirmDelete === c.id ? (
@@ -119,7 +133,7 @@ export function ConversationList({
             )}
           </li>
         ))}
-        {list.length === 0 && <li className="convlist__empty">{search ? 'Aucun résultat.' : 'Aucune conversation pour le moment.'}</li>}
+        {list.length === 0 && <li className="convlist__empty">{search || projectId ? 'Aucun résultat.' : 'Aucune conversation pour le moment.'}</li>}
       </ul>
     </aside>
   );
@@ -329,6 +343,15 @@ export function ChatView() {
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [model, setModel] = useState<ModelRef | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const exportAs = async (format: ExportFormat) => {
+    if (!conversation) return;
+    try {
+      const path = await saveExport(exportFileName(conversation, format), format, exportConversation(conversation, messages, format));
+      if (path) notify(`Conversation exportée : ${path}`, 'success');
+    } catch (e) {
+      notify(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e), 'error');
+    }
+  };
   const { messages } = useMessages(activeId);
   const scrollRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -396,9 +419,19 @@ export function ChatView() {
           <h1 className="pane__title">{conversation?.title ?? 'Nouvelle conversation'}</h1>
           <ModelPicker value={model} onChange={m => void chooseModel(m)} />
           {conversation && (
-            <Button variant="ghost" size="sm" onClick={() => setShowSettings(true)} aria-label="Paramètres de la conversation" title="Paramètres">
-              <Icon name="sliders" />
-            </Button>
+            <>
+              <Button variant="ghost" size="sm" onClick={() => setShowSettings(true)} aria-label="Paramètres de la conversation" title="Paramètres">
+                <Icon name="sliders" />
+              </Button>
+              <Menu
+                label="Exporter la conversation"
+                trigger={<Download size={16} aria-hidden="true" />}
+                items={[
+                  { label: 'Exporter en Markdown', onSelect: () => void exportAs('markdown'), disabled: messages.length === 0 },
+                  { label: 'Exporter en JSON', onSelect: () => void exportAs('json'), disabled: messages.length === 0 },
+                ]}
+              />
+            </>
           )}
         </header>
         <div

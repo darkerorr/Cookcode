@@ -144,6 +144,8 @@ describe('settings, sync history, themes', () => {
     expect(await db.settings.get('appearance', { theme: 'aurora' })).toEqual({ theme: 'aurora' });
     await db.settings.set('appearance', { theme: 'obsidian', blur: 12 });
     expect(await db.settings.get('appearance', {})).toEqual({ theme: 'obsidian', blur: 12 });
+    await db.settings.delete('appearance');
+    expect(await db.settings.get('appearance', 'défaut')).toBe('défaut');
   });
   it('records sync history and trims it', async () => {
     await db.providers.insert(provider());

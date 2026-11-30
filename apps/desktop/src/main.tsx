@@ -16,6 +16,7 @@ import { AppProvider, bootDatabase } from './state/store';
 import { App } from './App';
 import { GithubProvider } from './state/github';
 import { AgentProvider } from './state/agent';
+import { UiProvider } from './state/ui';
 import { inDesktopRuntime } from './lib/native';
 
 function Boot() {
@@ -46,11 +47,13 @@ function Boot() {
   if (!db) return <div className="boot" aria-busy="true"><span className="spinner" /></div>;
   return (
     <AppProvider db={db}>
+      <UiProvider>
       <GithubProvider>
         <AgentProvider>
           <App />
         </AgentProvider>
       </GithubProvider>
+      </UiProvider>
     </AppProvider>
   );
 }

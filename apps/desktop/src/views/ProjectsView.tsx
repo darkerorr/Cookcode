@@ -47,7 +47,7 @@ function CreateProject({ onClose, onCreated }: { onClose(): void; onCreated(id: 
 }
 
 function ProjectDetail({ project, onBack, onChanged }: { project: Project; onBack(): void; onChanged(): void }) {
-  const { db, notify, setView, openConversation } = useApp();
+  const { db, notify, setView, openConversation, openItem } = useApp();
   const [roots, setRoots] = useState<WorkspaceRoot[]>([]);
   const [notes, setNotes] = useState<ProjectNote[]>([]);
   const [convs, setConvs] = useState<Conversation[]>([]);
@@ -125,7 +125,7 @@ function ProjectDetail({ project, onBack, onChanged }: { project: Project; onBac
               {project.repositories.length > 0 && (
                 <ul className="manual__list">
                   {project.repositories.map(r => (
-                    <li key={r}><GitBranch size={12} aria-hidden="true" /><code>{r}</code><button type="button" aria-label={`Retirer ${r}`} onClick={() => void run(() => db.projects.setRepository(project.id, r, false))}>×</button></li>
+                    <li key={r}><GitBranch size={12} aria-hidden="true" /><button type="button" className="link" onClick={() => openItem('github', r)} title="Ouvrir dans GitHub Center"><code>{r}</code></button><button type="button" aria-label={`Retirer ${r}`} onClick={() => void run(() => db.projects.setRepository(project.id, r, false))}>×</button></li>
                   ))}
                 </ul>
               )}
@@ -203,10 +203,13 @@ function ProjectDetail({ project, onBack, onChanged }: { project: Project; onBac
 }
 
 export function ProjectsView() {
-  const { db } = useApp();
+  const { db, focus } = useApp();
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [roots, setRoots] = useState<WorkspaceRoot[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(focus?.view === 'projects' ? focus.id : null);
+  useEffect(() => {
+    if (focus?.view === 'projects') setSelected(focus.id);
+  }, [focus]);
   const [creating, setCreating] = useState(false);
 
   const load = useCallback(async () => {

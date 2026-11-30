@@ -43,6 +43,9 @@ interface AppState {
   /** Conversation the chat view should open next (set from the dashboard). */
   pendingConversation: string | null;
   openConversation(id: string | null): void;
+  /** Item a view should open next (provider, project, model key), set from the palette or the dashboard. */
+  focus: { view: ViewId; id: string; seq: number } | null;
+  openItem(view: ViewId, id: string): void;
   setCompareSeed(keys: string[]): void;
   setView(v: ViewId): void;
   notify(text: string, tone?: Toast['tone']): void;
@@ -99,6 +102,7 @@ export function AppProvider({ db, children }: { db: Database; children: ReactNod
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [compareSeed, setCompareSeed] = useState<string[]>([]);
   const [pendingConversation, setPendingConversation] = useState<string | null>(null);
+  const [focus, setFocus] = useState<{ view: ViewId; id: string; seq: number } | null>(null);
   const toastId = useRef(0);
   const systemReduced = useReducedMotionQuery();
 
@@ -317,6 +321,11 @@ export function AppProvider({ db, children }: { db: Database; children: ReactNod
     openConversation: (id: string | null) => {
       setPendingConversation(id);
       setView('chat');
+    },
+    focus,
+    openItem: (v: ViewId, id: string) => {
+      setFocus(f => ({ view: v, id, seq: (f?.seq ?? 0) + 1 }));
+      setView(v);
     },
     setView, notify, dismissToast, addProvider, updateProvider, removeProvider, testProvider, syncProvider,
     addManualModel, removeModel, toggleFavorite, setPrefs, saveCustomTheme, deleteCustomTheme, reloadModels,

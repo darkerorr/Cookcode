@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, Boxes, CornerDownLeft, FolderKanban, MessageSquare, Search } from 'lucide-react';
 import type { Conversation, Project } from '@cookcode/database';
 import { matchesSearch, queryCatalog } from '@cookcode/model-registry';
-import { useApp, type ViewId } from '../state/store';
+import { favKey, useApp, type ViewId } from '../state/store';
 import { ProviderMark } from './ui';
 
 export interface PaletteView {
@@ -25,7 +25,7 @@ const norm = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerC
 
 /** Global search over views, actions, conversations, projects, providers and models (Ctrl/⌘ K). */
 export function CommandPalette({ views }: { views: PaletteView[] }) {
-  const { db, setView, openConversation, providers, catalog } = useApp();
+  const { db, setView, openConversation, openItem, providers, catalog } = useApp();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -85,16 +85,16 @@ export function CommandPalette({ views }: { views: PaletteView[] }) {
     for (const [label, icon, run] of actions) if (hit(label)) out.push({ key: `a:${label}`, group: 'Actions', label, icon, run });
     if (q) {
       for (const c of conversations.filter(c => hit(c.title)).slice(0, 6)) out.push({ key: `c:${c.id}`, group: 'Conversations', label: c.title, icon: <MessageSquare size={16} />, run: () => openConversation(c.id) });
-      for (const p of projects.filter(p => hit(`${p.name} ${p.description ?? ''}`)).slice(0, 5)) out.push({ key: `p:${p.id}`, group: 'Projets', label: p.name, icon: <FolderKanban size={16} />, run: () => setView('projects') });
-      for (const p of providers.filter(p => hit(p.name)).slice(0, 5)) out.push({ key: `pr:${p.id}`, group: 'Fournisseurs', label: p.name, hint: p.baseUrl, icon: <ProviderMark provider={p} size={18} />, run: () => setView('providers') });
+      for (const p of projects.filter(p => hit(`${p.name} ${p.description ?? ''}`)).slice(0, 5)) out.push({ key: `p:${p.id}`, group: 'Projets', label: p.name, icon: <FolderKanban size={16} />, run: () => openItem('projects', p.id) });
+      for (const p of providers.filter(p => hit(p.name)).slice(0, 5)) out.push({ key: `pr:${p.id}`, group: 'Fournisseurs', label: p.name, hint: p.baseUrl, icon: <ProviderMark provider={p} size={18} />, run: () => openItem('providers', p.id) });
       const models = queryCatalog(catalog, { search: query }).filter(m => matchesSearch(m, query)).slice(0, 8);
       for (const m of models) {
         const p = providers.find(x => x.id === m.providerId);
-        out.push({ key: `m:${m.providerId}:${m.modelId}`, group: 'Modèles', label: m.displayName, hint: `${m.modelId}, ${m.providerName}`, icon: p ? <ProviderMark provider={p} modelId={m.modelId} size={18} /> : <Boxes size={16} />, run: () => setView('models') });
+        out.push({ key: `m:${m.providerId}:${m.modelId}`, group: 'Modèles', label: m.displayName, hint: `${m.modelId}, ${m.providerName}`, icon: p ? <ProviderMark provider={p} modelId={m.modelId} size={18} /> : <Boxes size={16} />, run: () => openItem('models', favKey(m.providerId, m.modelId)) });
       }
     }
     return out;
-  }, [query, views, conversations, projects, providers, catalog, setView, openConversation]);
+  }, [query, views, conversations, projects, providers, catalog, setView, openConversation, openItem]);
 
   useEffect(() => setActive(0), [query]);
 
